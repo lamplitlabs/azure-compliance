@@ -52,6 +52,14 @@ func main() {
 			LastSync:              runState.LastSync,
 			LastComplianceVersion: runState.LastComplianceVersion,
 		})
+		// The published report carries lastCheck too; refresh it so the site
+		// shows this check rather than the date of the last full sync.
+		outputPath := filepath.Join(outputDir, "azure-compliance.json")
+		if err := report.RefreshLastCheck(outputPath, checkTime); err != nil {
+			log.Printf("[Output] WARNING: Failed to refresh lastCheck in %s: %v", outputPath, err)
+		} else {
+			log.Printf("[Output] Refreshed lastCheck in %s", outputPath)
+		}
 		return
 	}
 
