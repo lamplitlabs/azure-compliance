@@ -1,7 +1,11 @@
 package report
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"log"
+	"os"
 	"sort"
 	"strings"
 )
@@ -109,4 +113,36 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 		Disclaimer: "This data reflects Microsoft's platform-level compliance attestation scope as published in the official audit reports obtained from the Service Trust Portal. It does NOT constitute a compliance certification for any customer workload. Customers must independently assess their own control implementations.",
 		Services:   services,
 	}
+}
+
+// RefreshLastCheck rewrites the lastCheck field of the published report at
+// path, leaving every other field as it was. The sync job calls it when the
+// source document is unchanged and the full rebuild is skipped, so the site
+// still shows when the source was last checked.
+func RefreshLastCheck(path, lastCheck string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("read %s: %w", path, err)
+	}
+
+	var published AzureComplianceReport
+	if err := json.Unmarshal(data, &published); err != nil {
+		return fmt.Errorf("parse %s: %w", path, err)
+	}
+	if published.LastCheck == lastCheck {
+		return nil
+	}
+	published.LastCheck = lastCheck
+
+	updated, err := json.MarshalIndent(&published, "", "  ")
+	if err != nil {
+		return fmt.Errorf("serialize %s: %w", path, err)
+	}
+	if bytes.HasSuffix(data, []byte("\n")) {
+		updated = append(updated, '\n')
+	}
+	if err := os.WriteFile(path, updated, 0o644); err != nil {
+		return fmt.Errorf("write %s: %w", path, err)
+	}
+	return nil
 }
