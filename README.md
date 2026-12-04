@@ -17,7 +17,7 @@ Auto-synced compliance coverage matrix for Azure services, sourced from Microsof
 4. The JSON is committed to `data/azure-compliance.json` and the GitHub Gist is updated for backward compatibility
 5. GitHub Pages serves an interactive, searchable compliance table from `web/`
 
-Data is checked on the **1st of every month** via GitHub Actions. If the source document has changed, the data is re-synced. You can also trigger a manual sync.
+Data is checked **every Monday at 00:00 UTC** via GitHub Actions. If the source document has changed, the data is re-synced. You can also trigger a manual sync.
 
 ## Frameworks
 
