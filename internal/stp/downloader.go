@@ -8,7 +8,21 @@ import (
 	"time"
 )
 
-const liveDocBaseURL = "https://api.servicetrust.microsoft.com/api/v2/GetLiveDocumentIncludingOldSeriesDoc"
+// apiBaseURL is the Service Trust Portal API root that both the metadata and
+// the download URL are built from. It is a variable only so that tests can
+// point it at an httptest server; production never changes it.
+var apiBaseURL = "https://api.servicetrust.microsoft.com/api/v2"
+
+// metadataURL returns the live-document metadata URL for a document GUID.
+func metadataURL(documentGUID string) string {
+	return fmt.Sprintf("%s/GetLiveDocumentIncludingOldSeriesDoc/%s/", apiBaseURL, documentGUID)
+}
+
+// downloadURL returns the PDF download URL for a document GUID and the id
+// the metadata answer carries.
+func downloadURL(documentGUID, id string) string {
+	return fmt.Sprintf("%s/downloadDocuments/%s/%s", apiBaseURL, documentGUID, id)
+}
 
 // DownloadResult holds the downloaded PDF bytes and the document version.
 type DownloadResult struct {
@@ -27,9 +41,7 @@ func DownloadPDF(documentGUID string) (*DownloadResult, error) {
 	client := &http.Client{Timeout: 5 * time.Minute}
 
 	// Step 1: Fetch metadata to get document ID and version
-	metadataURL := fmt.Sprintf("%s/%s/", liveDocBaseURL, documentGUID)
-
-	resp, err := client.Get(metadataURL)
+	resp, err := client.Get(metadataURL(documentGUID))
 	if err != nil {
 		return nil, fmt.Errorf("metadata request failed: %w", err)
 	}
@@ -50,9 +62,7 @@ func DownloadPDF(documentGUID string) (*DownloadResult, error) {
 	}
 
 	// Step 2: Download the PDF
-	downloadURL := fmt.Sprintf("https://api.servicetrust.microsoft.com/api/v2/downloadDocuments/%s/%s", documentGUID, meta.ID)
-
-	req, err := http.NewRequest("GET", downloadURL, nil)
+	req, err := http.NewRequest("GET", downloadURL(documentGUID, meta.ID), nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create download request: %w", err)
 	}
