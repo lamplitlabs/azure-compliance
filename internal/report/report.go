@@ -84,6 +84,20 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 		return strings.ToLower(services[i].ServiceName) < strings.ToLower(services[j].ServiceName)
 	})
 
+	// A service with no framework in either cloud is almost always a parse
+	// miss (a row the parser read as empty), so say so in the sync log
+	// instead of publishing it silently.
+	noFramework := 0
+	for _, svc := range services {
+		if svc.Azure == (ComplianceFrameworks{}) && svc.AzureGovernment == (ComplianceFrameworks{}) {
+			log.Printf("[COMPLIANCE WARNING] Service '%s' has no framework in either cloud (possible parse miss)", svc.ServiceName)
+			noFramework++
+		}
+	}
+	if noFramework > 0 {
+		log.Printf("[COMPLIANCE WARNING] %d of %d services have no framework in either cloud", noFramework, len(services))
+	}
+
 	return &AzureComplianceReport{
 		SchemaVersion:     "2.0",
 		GeneratedAt:       input.VerifiedDate,
