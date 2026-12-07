@@ -34,3 +34,30 @@ Added in RSI sitting 1 (2026-12-06) at 33e02ab.
 An earlier registration, `behaviour-sync-covered-statements`, scored 0 in the
 isolated measure clone because it used the default Go build cache. It is
 disabled. The fixture above gives Go a cache of its own in a temporary folder.
+
+## behaviour-published-matrix-defects
+
+Added in RSI sitting 2 (2026-12-07) at a10815f.
+
+- Measures: defects in the matrix people actually read,
+  `data/azure-compliance.json`. It counts rows that have a blank service name,
+  duplicate another row once case, hyphens and spaces are folded, have no
+  framework in either cloud, or lack a framework key that other rows carry.
+  Unreadable data counts as 100. It needs only `python3` from the system, with
+  no Go and no network, so it scores in the isolated measure clone.
+- Direction: lower is better, scale 2.
+- Baseline: 0.6667, raw 1. "Azure Arc enabled Kubernetes" and
+  "Azure Arc-enabled Kubernetes" are both published, so the matrix shows
+  that service twice. The B-007 alias fix (bc35a83) only applies at the next
+  sync that finds a changed source document. The published rows were never
+  merged.
+- Why: B-006 and B-007 were the only improvements, and each fixed a defect a
+  user could see in this file. No fixture read the file, so the duplicate row
+  is still there. This fixture moves when a data fix or a pipeline change
+  removes a defect from what users read, and drops when a sync publishes one.
+  The scorer prints each defect it counts on stderr.
+- Re-run by hand from the tree root: the scorer is stored in the Hive store
+  (`sqlite3 -readonly ~/.hive/hive.sqlite "select scorer_cmd from
+  evolution_fixtures where name='behaviour-published-matrix-defects'"`).
+  Checked under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`: a clean
+  copy scores 1.0, three planted defects score 0.4, broken JSON scores 0.02.
