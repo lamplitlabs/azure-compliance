@@ -563,47 +563,6 @@
       }
     },
     {
-      "serviceName": "Azure Arc enabled Kubernetes",
-      "azure": {
-        "csaStarCertification": true,
-        "csaStarAttestation": true,
-        "iso27001_27018": true,
-        "iso27017": true,
-        "iso27701": true,
-        "iso9001_22301_20000": true,
-        "soc1_2_3": true,
-        "gsmaSasSm": true,
-        "hipaaBaa": true,
-        "hitrust": true,
-        "kIsms": false,
-        "pci3ds": true,
-        "pciDss": true,
-        "australiaIrap": false,
-        "germanyC5": true,
-        "singaporeMtcsLevel3": true,
-        "spainEnsHigh": true
-      },
-      "azureGovernment": {
-        "csaStarCertification": true,
-        "csaStarAttestation": true,
-        "iso27001_27018": true,
-        "iso27017": true,
-        "iso27701": true,
-        "iso9001_22301_20000": true,
-        "soc1_2_3": true,
-        "gsmaSasSm": false,
-        "hipaaBaa": true,
-        "hitrust": true,
-        "kIsms": false,
-        "pci3ds": false,
-        "pciDss": true,
-        "australiaIrap": false,
-        "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": false
-      }
-    },
-    {
       "serviceName": "Azure Arc-enabled Kubernetes",
       "azure": {
         "csaStarCertification": true,
