@@ -8,6 +8,7 @@ import (
 	"os"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // ComplianceFrameworks holds the compliance status for all 17 frameworks.
@@ -58,6 +59,17 @@ type AzureComplianceReport struct {
 	Services          []ServiceEntry `json:"services"`
 }
 
+// dedupKey folds a service name into the key Build deduplicates on: case is
+// folded, and every run of spaces, hyphens and Unicode dashes counts as one
+// separator, so "Azure Arc-enabled Kubernetes", "Azure Arc enabled
+// Kubernetes" and "azure arc - enabled  kubernetes" are one service.
+func dedupKey(name string) string {
+	fields := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool {
+		return unicode.IsSpace(r) || r == '-' || unicode.Is(unicode.Pd, r)
+	})
+	return strings.Join(fields, " ")
+}
+
 // Build creates the final compliance report from parsed input.
 func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceReport {
 	serviceMap := make(map[string]ServiceEntry)
@@ -65,7 +77,7 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 	idx := 0
 
 	for _, entry := range input.Entries {
-		key := strings.ToLower(entry.ServiceName)
+		key := dedupKey(entry.ServiceName)
 		if _, exists := serviceMap[key]; exists {
 			log.Printf("[COMPLIANCE WARNING] Duplicate entry for '%s'. Keeping first occurrence.", entry.ServiceName)
 			continue
