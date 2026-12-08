@@ -113,3 +113,72 @@ func TestRefreshLastCheckMissingFile(t *testing.T) {
 		t.Error("want error for missing report file")
 	}
 }
+
+func TestBuildDedupsHyphenAndSpaceVariants(t *testing.T) {
+	soc := ComplianceFrameworks{Soc1_2_3: true}
+	hipaa := ComplianceFrameworks{HipaaBaa: true}
+	tests := []struct {
+		name  string
+		names []string
+		want  []string
+	}{
+		{
+			name:  "hyphen and space variants publish once, first kept",
+			names: []string{"Azure Arc-enabled Kubernetes", "Azure Arc enabled Kubernetes"},
+			want:  []string{"Azure Arc-enabled Kubernetes"},
+		},
+		{
+			name:  "space variant first is the one kept",
+			names: []string{"Azure Arc enabled servers", "Azure Arc-enabled servers"},
+			want:  []string{"Azure Arc enabled servers"},
+		},
+		{
+			name:  "case folded",
+			names: []string{"Azure Key Vault", "azure key vault", "AZURE KEY VAULT"},
+			want:  []string{"Azure Key Vault"},
+		},
+		{
+			name:  "runs of spaces and hyphens are one separator",
+			names: []string{"Azure Arc-enabled SQL Server", "azure  arc - enabled sql   server", " Azure Arc--enabled SQL Server "},
+			want:  []string{"Azure Arc-enabled SQL Server"},
+		},
+		{
+			name:  "unicode dashes fold like hyphens",
+			names: []string{"Azure Arc-enabled VMware vSphere", "Azure Arc\u2011enabled VMware vSphere", "Azure Arc\u2013enabled VMware vSphere"},
+			want:  []string{"Azure Arc-enabled VMware vSphere"},
+		},
+		{
+			name:  "names that differ by more than separators stay apart",
+			names: []string{"Azure Arc-enabled Kubernetes", "Azure Arc-enabled servers", "Azure Kubernetes Service"},
+			want:  []string{"Azure Arc-enabled Kubernetes", "Azure Arc-enabled servers", "Azure Kubernetes Service"},
+		},
+		{
+			name:  "separator is not deleted outright",
+			names: []string{"Azure Arc-enabled Kubernetes", "Azure Arcenabled Kubernetes"},
+			want:  []string{"Azure Arc-enabled Kubernetes", "Azure Arcenabled Kubernetes"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			input := &ComplianceInput{}
+			for i, n := range tt.names {
+				flags := soc
+				if i > 0 {
+					flags = hipaa
+				}
+				input.Entries = append(input.Entries, ServiceEntry{ServiceName: n, Azure: flags})
+			}
+			got := Build(input, "", "").Services
+			var gotNames []string
+			for _, s := range got {
+				gotNames = append(gotNames, s.ServiceName)
+			}
+			if strings.Join(gotNames, "|") != strings.Join(tt.want, "|") {
+				t.Fatalf("services = %q, want %q", gotNames, tt.want)
+			}
+			if got[0].Azure != soc {
+				t.Errorf("kept entry %q has flags %+v, want the first occurrence's %+v", got[0].ServiceName, got[0].Azure, soc)
+			}
+		})
+	}
+}
