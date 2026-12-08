@@ -61,3 +61,37 @@ Added in RSI sitting 2 (2026-12-07) at a10815f.
   evolution_fixtures where name='behaviour-published-matrix-defects'"`).
   Checked under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`: a clean
   copy scores 1.0, three planted defects score 0.4, broken JSON scores 0.02.
+
+The duplicate Arc row was removed in 14862cf, and 6bbb126 folds hyphens and
+spaces in the sync's own dedup key. At fe8c1d6 this fixture reads 1.0
+(raw 0), and `behaviour-sync-tested-statements` reads 0.6039 (raw 215).
+
+## behaviour-site-claims-match-data
+
+Added in RSI sitting 3 (2026-12-08) at fe8c1d6.
+
+- Measures: whether what the site and the README tell people agrees with the
+  matrix they are given in `data/azure-compliance.json`. It counts
+  mismatches: a published framework key with no web column or label
+  (`web/src/lib/constants.ts`), a web column the data lacks, web framework
+  names that differ from the published `frameworks` list, README framework
+  table keys that differ from the data, and "N frameworks", "N clouds" or
+  "N+ services" claims in `README.md`, `web/src/app/layout.tsx` and
+  `web/src/components/hero-section.tsx` that the data does not bear out.
+  Unreadable data counts as 100. It needs only the system `python3`.
+- Direction: lower is better, scale 2.
+- Baseline: 0.6667, raw 1. The page description in `layout.tsx` (also the
+  search-result snippet and the Open Graph text) says "210+ Azure services",
+  and the published matrix has 205 rows.
+- Why: the published-matrix fixture reached 1.0 at fe8c1d6, so no
+  behaviour fixture had headroom left on what users read. A new framework
+  key from a sync, or a column dropped from the web table, would otherwise
+  ship silently: the matrix would hide data the JSON publishes. The scorer
+  prints each mismatch on stderr.
+- Re-run by hand from the tree root: the scorer is stored in the Hive store
+  (`sqlite3 -readonly ~/.hive/hive.sqlite "select scorer_cmd from
+  evolution_fixtures where name='behaviour-site-claims-match-data'"`).
+  Checked under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`: HEAD
+  scores 0.6667, the claim fixed scores 1.0, two more planted mismatches
+  (a dropped web column, "18 Frameworks") score raw 2, broken JSON scores
+  raw 100.
