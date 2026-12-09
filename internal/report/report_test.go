@@ -176,8 +176,79 @@ func TestBuildDedupsHyphenAndSpaceVariants(t *testing.T) {
 			if strings.Join(gotNames, "|") != strings.Join(tt.want, "|") {
 				t.Fatalf("services = %q, want %q", gotNames, tt.want)
 			}
-			if got[0].Azure != soc {
-				t.Errorf("kept entry %q has flags %+v, want the first occurrence's %+v", got[0].ServiceName, got[0].Azure, soc)
+			// The first name is kept; when duplicates were folded into it,
+			// it carries their flags too.
+			wantFlags := soc
+			if len(tt.want) < len(tt.names) {
+				wantFlags = ComplianceFrameworks{Soc1_2_3: true, HipaaBaa: true}
+			}
+			if got[0].Azure != wantFlags {
+				t.Errorf("kept entry %q has flags %+v, want %+v", got[0].ServiceName, got[0].Azure, wantFlags)
+			}
+		})
+	}
+}
+
+// TestBuildMergesDuplicateRowsAcrossClouds covers a service the source lists
+// once per cloud (Microsoft Entra ID's Azure row and its Azure Government
+// row): Build must publish one service carrying both clouds' flags, not drop
+// the second row and show the service as missing from that cloud.
+func TestBuildMergesDuplicateRowsAcrossClouds(t *testing.T) {
+	azureOnly := ComplianceFrameworks{CsaStarCertification: true, Soc1_2_3: true, PciDss: true}
+	govOnly := ComplianceFrameworks{Soc1_2_3: true, HipaaBaa: true, Hitrust: true}
+	tests := []struct {
+		name     string
+		entries  []ServiceEntry
+		wantName string
+		wantAz   ComplianceFrameworks
+		wantGov  ComplianceFrameworks
+	}{
+		{
+			name: "azure row then government row differing in case",
+			entries: []ServiceEntry{
+				{ServiceName: "Microsoft Entra ID (Free and Premium P1 + P2)", Azure: azureOnly},
+				{ServiceName: "MICROSOFT ENTRA ID (FREE AND PREMIUM P1 + P2)", AzureGovernment: govOnly},
+			},
+			wantName: "Microsoft Entra ID (Free and Premium P1 + P2)",
+			wantAz:   azureOnly,
+			wantGov:  govOnly,
+		},
+		{
+			name: "government row then azure row differing in hyphens",
+			entries: []ServiceEntry{
+				{ServiceName: "Azure Arc enabled servers", AzureGovernment: govOnly},
+				{ServiceName: "Azure Arc-enabled servers", Azure: azureOnly},
+			},
+			wantName: "Azure Arc enabled servers",
+			wantAz:   azureOnly,
+			wantGov:  govOnly,
+		},
+		{
+			name: "overlapping flags are a union, never cleared",
+			entries: []ServiceEntry{
+				{ServiceName: "Azure Key Vault", Azure: azureOnly, AzureGovernment: govOnly},
+				{ServiceName: "azure key vault", Azure: ComplianceFrameworks{GermanyC5: true}},
+				{ServiceName: "Azure  Key-Vault", AzureGovernment: ComplianceFrameworks{AustraliaIrap: true}},
+			},
+			wantName: "Azure Key Vault",
+			wantAz:   ComplianceFrameworks{CsaStarCertification: true, Soc1_2_3: true, PciDss: true, GermanyC5: true},
+			wantGov:  ComplianceFrameworks{Soc1_2_3: true, HipaaBaa: true, Hitrust: true, AustraliaIrap: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Build(&ComplianceInput{Entries: tt.entries}, "", "").Services
+			if len(got) != 1 {
+				t.Fatalf("got %d services, want 1: %+v", len(got), got)
+			}
+			if got[0].ServiceName != tt.wantName {
+				t.Errorf("name = %q, want %q", got[0].ServiceName, tt.wantName)
+			}
+			if got[0].Azure != tt.wantAz {
+				t.Errorf("azure = %+v, want %+v", got[0].Azure, tt.wantAz)
+			}
+			if got[0].AzureGovernment != tt.wantGov {
+				t.Errorf("azureGovernment = %+v, want %+v", got[0].AzureGovernment, tt.wantGov)
 			}
 		})
 	}
