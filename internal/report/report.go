@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"os"
+	"reflect"
 	"sort"
 	"strings"
 	"unicode"
@@ -70,7 +71,24 @@ func dedupKey(name string) string {
 	return strings.Join(fields, " ")
 }
 
-// Build creates the final compliance report from parsed input.
+// mergeFrameworks returns the union of two framework sets: a framework is
+// covered when either set marks it covered.
+func mergeFrameworks(a, b ComplianceFrameworks) ComplianceFrameworks {
+	out := a
+	ov := reflect.ValueOf(&out).Elem()
+	bv := reflect.ValueOf(b)
+	for i := 0; i < ov.NumField(); i++ {
+		if bv.Field(i).Bool() {
+			ov.Field(i).SetBool(true)
+		}
+	}
+	return out
+}
+
+// Build creates the final compliance report from parsed input. Entries that
+// share a dedupKey are merged into one service under the first entry's name,
+// each framework flag in each cloud covered when either entry covers it, so a
+// service the source lists once per cloud publishes as one row carrying both.
 func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceReport {
 	serviceMap := make(map[string]ServiceEntry)
 	orderMap := make(map[string]int)
@@ -78,8 +96,11 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 
 	for _, entry := range input.Entries {
 		key := dedupKey(entry.ServiceName)
-		if _, exists := serviceMap[key]; exists {
-			log.Printf("[COMPLIANCE WARNING] Duplicate entry for '%s'. Keeping first occurrence.", entry.ServiceName)
+		if first, exists := serviceMap[key]; exists {
+			log.Printf("[COMPLIANCE WARNING] Duplicate entry for '%s'. Merged its flags into '%s'.", entry.ServiceName, first.ServiceName)
+			first.Azure = mergeFrameworks(first.Azure, entry.Azure)
+			first.AzureGovernment = mergeFrameworks(first.AzureGovernment, entry.AzureGovernment)
+			serviceMap[key] = first
 			continue
 		}
 		serviceMap[key] = entry

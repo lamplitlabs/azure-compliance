@@ -17,6 +17,7 @@ func TestNormalize(t *testing.T) {
 		{name: "legacy name", in: "Web Apps", want: "Azure App Service"},
 		{name: "acronym", in: "AKS", want: "Azure Kubernetes Service"},
 		{name: "renamed product", in: "Azure Active Directory", want: "Microsoft Entra ID"},
+		{name: "source PDF typo for Entra ID", in: "Microsoft Entra ID (Fee and Premium P1 + P2)", want: "Microsoft Entra ID (Free and Premium P1 + P2)"},
 		{name: "renamed search", in: "Azure Cognitive Search", want: "Azure AI Search"},
 		{name: "no-space alias", in: "CosmosDB", want: "Azure Cosmos DB"},
 		{name: "storage files", in: "file storage", want: "Azure Files"},

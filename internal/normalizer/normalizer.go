@@ -45,6 +45,9 @@ var aliasMap = map[string]string{
 	"aad":                            "Microsoft Entra ID",
 	"entra id":                       "Microsoft Entra ID",
 	"microsoft entra id":             "Microsoft Entra ID",
+	// The source PDF misspells "Free" as "Fee" on the Azure Government row;
+	// without this alias that row publishes apart from the Azure one.
+	"microsoft entra id (fee and premium p1 + p2)": "Microsoft Entra ID (Free and Premium P1 + P2)",
 	"cognitive search":               "Azure AI Search",
 	"azure cognitive search":         "Azure AI Search",
 	"azure search":                   "Azure AI Search",
