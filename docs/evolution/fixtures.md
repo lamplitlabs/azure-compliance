@@ -95,3 +95,40 @@ Added in RSI sitting 3 (2026-12-08) at fe8c1d6.
   scores 0.6667, the claim fixed scores 1.0, two more planted mismatches
   (a dropped web column, "18 Frameworks") score raw 2, broken JSON scores
   raw 100.
+
+## behaviour-matrix-split-service-rows
+
+Added in RSI sitting 4 (2026-12-09) at ecfb804.
+
+- Measures: services the published matrix shows as two rows because their
+  names differ by a typo. It reads `data/azure-compliance.json`, folds each
+  service name to lower-case letters and digits, and counts the pairs of
+  different names (12 or more such characters each) that are at most two
+  edits apart. Unreadable data counts as 100. It needs only `python3` from the
+  system, with no Go and no network, so it scores in the isolated measure
+  clone.
+- Direction: lower is better, scale 2.
+- Baseline: 0.6667, raw 1. "Microsoft Entra ID (Fee and Premium P1 + P2)"
+  carries only the Azure Government flags and "Microsoft Entra ID (Free and
+  Premium P1 + P2)" only the Azure flags, so a person who looks up Entra ID
+  in one row sees it covered in one cloud and absent from the other. The
+  "Fee" spelling comes from the source document; the sync's dedup key
+  (6bbb126) folds case, spaces and hyphens only, and Build keeps the first
+  of two duplicates rather than merging their cloud flags.
+- Why: `behaviour-published-matrix-defects` and
+  `behaviour-site-claims-match-data` both read 1.0 at ecfb804, so the only
+  behaviour fixture with headroom was test coverage. This one moves when a
+  data or pipeline fix joins a split service into one row, and drops when a
+  sync publishes a new split. The scorer prints each pair on stderr.
+- Re-run by hand from the tree root: the scorer is stored in the Hive store
+  (`sqlite3 -readonly ~/.hive/hive.sqlite "select scorer_cmd from
+  evolution_fixtures where name='behaviour-matrix-split-service-rows'"`).
+  Checked under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`: HEAD
+  raw 1 (0.6667), the two Entra ID rows merged raw 0 (1.0), two planted
+  one-letter typos raw 2 (0.5), broken JSON raw 100 (0.0196). Pairs such as
+  "Azure Vision" and "Azure Vision - Face" are more than two edits apart and
+  are not counted.
+
+At ecfb804 a full measure read 0.9179 weighted: every public fixture 1.0
+except `behaviour-sync-tested-statements` 0.6039 (raw 215) and
+`starter-tier2-proposes-first` 0.0, held-out 6 of 6 at 1.0.
