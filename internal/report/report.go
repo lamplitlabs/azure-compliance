@@ -85,10 +85,46 @@ func mergeFrameworks(a, b ComplianceFrameworks) ComplianceFrameworks {
 	return out
 }
 
+// govUnauditedFrameworks lists, by JSON key, the frameworks that Appendix B
+// ("Azure Government Services in Audit Scope") of the Service Trust Portal
+// compliance document has no column for. That table has 11 columns:
+// csaStarCertification, csaStarAttestation, iso27001_27018, iso27017,
+// iso27701, iso9001_22301_20000, soc1_2_3, hipaaBaa, hitrust, pciDss and
+// germanyC5. A Government flag for any framework below cannot come from the
+// source, so Build clears it.
+var govUnauditedFrameworks = []string{
+	"gsmaSasSm",
+	"kIsms",
+	"pci3ds",
+	"australiaIrap",
+	"singaporeMtcsLevel3",
+	"spainEnsHigh",
+}
+
+// clearGovUnaudited sets every framework in govUnauditedFrameworks to false
+// in svc's Azure Government flags, logging each flag it clears.
+func clearGovUnaudited(svc *ServiceEntry) {
+	gv := reflect.ValueOf(&svc.AzureGovernment).Elem()
+	gt := gv.Type()
+	for _, key := range govUnauditedFrameworks {
+		for i := 0; i < gt.NumField(); i++ {
+			if gt.Field(i).Tag.Get("json") != key {
+				continue
+			}
+			if gv.Field(i).Bool() {
+				log.Printf("[COMPLIANCE WARNING] Service '%s' had Azure Government '%s', which the source's Government table has no column for. Cleared it.", svc.ServiceName, key)
+				gv.Field(i).SetBool(false)
+			}
+		}
+	}
+}
+
 // Build creates the final compliance report from parsed input. Entries that
 // share a dedupKey are merged into one service under the first entry's name,
 // each framework flag in each cloud covered when either entry covers it, so a
 // service the source lists once per cloud publishes as one row carrying both.
+// Azure Government flags for frameworks the source's Government table has no
+// column for (govUnauditedFrameworks) are cleared.
 func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceReport {
 	serviceMap := make(map[string]ServiceEntry)
 	orderMap := make(map[string]int)
@@ -111,6 +147,7 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 	// Sort alphabetically
 	services := make([]ServiceEntry, 0, len(serviceMap))
 	for _, svc := range serviceMap {
+		clearGovUnaudited(&svc)
 		services = append(services, svc)
 	}
 	sort.Slice(services, func(i, j int) bool {

@@ -347,6 +347,12 @@ The compliance frameworks (columns) are:
 
 Rules:
 - Extract EVERY Azure service row from both the Azure and Azure Government tables.
+- The Azure Government table has only 11 columns: CSA STAR Certification;
+  CSA STAR Attestation; ISO 27001, 27018; ISO 27017; ISO 27701;
+  ISO 9001, 22301, 20000-1; SOC 1, 2, 3; HIPAA BAA; HITRUST; PCI DSS;
+  Germany C5. Every other framework (GSMA SAS-SM, K-ISMS, PCI 3DS,
+  Australia IRAP, Singapore MTCS Level 3, Spain ENS High) is always false
+  in azureGovernment, whatever the Azure table says for that service.
 - For each service, set each framework flag to true if the cell contains a checkmark,
   "Yes", or similar positive indicator; set to false otherwise.
 - Use the exact service names as they appear in the document.
