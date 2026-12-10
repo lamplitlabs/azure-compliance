@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -228,11 +229,11 @@ func TestBuildMergesDuplicateRowsAcrossClouds(t *testing.T) {
 			entries: []ServiceEntry{
 				{ServiceName: "Azure Key Vault", Azure: azureOnly, AzureGovernment: govOnly},
 				{ServiceName: "azure key vault", Azure: ComplianceFrameworks{GermanyC5: true}},
-				{ServiceName: "Azure  Key-Vault", AzureGovernment: ComplianceFrameworks{AustraliaIrap: true}},
+				{ServiceName: "Azure  Key-Vault", AzureGovernment: ComplianceFrameworks{PciDss: true}},
 			},
 			wantName: "Azure Key Vault",
 			wantAz:   ComplianceFrameworks{CsaStarCertification: true, Soc1_2_3: true, PciDss: true, GermanyC5: true},
-			wantGov:  ComplianceFrameworks{Soc1_2_3: true, HipaaBaa: true, Hitrust: true, AustraliaIrap: true},
+			wantGov:  ComplianceFrameworks{Soc1_2_3: true, HipaaBaa: true, Hitrust: true, PciDss: true},
 		},
 	}
 	for _, tt := range tests {
@@ -251,5 +252,89 @@ func TestBuildMergesDuplicateRowsAcrossClouds(t *testing.T) {
 				t.Errorf("azureGovernment = %+v, want %+v", got[0].AzureGovernment, tt.wantGov)
 			}
 		})
+	}
+}
+
+func TestBuildClearsGovFlagsOutsideSourceColumns(t *testing.T) {
+	// Appendix B (Azure Government Services in Audit Scope) has columns for
+	// these 11 frameworks only.
+	govColumns := ComplianceFrameworks{
+		CsaStarCertification: true, CsaStarAttestation: true, Iso27001_27018: true,
+		Iso27017: true, Iso27701: true, Iso9001_22301_20000: true, Soc1_2_3: true,
+		HipaaBaa: true, Hitrust: true, PciDss: true, GermanyC5: true,
+	}
+	all := ComplianceFrameworks{
+		CsaStarCertification: true, CsaStarAttestation: true, Iso27001_27018: true,
+		Iso27017: true, Iso27701: true, Iso9001_22301_20000: true, Soc1_2_3: true,
+		GsmaSasSm: true, HipaaBaa: true, Hitrust: true, KIsms: true, Pci3ds: true,
+		PciDss: true, AustraliaIrap: true, GermanyC5: true, SingaporeMtcsLevel3: true,
+		SpainEnsHigh: true,
+	}
+	tests := []struct {
+		name    string
+		entries []ServiceEntry
+		wantAz  ComplianceFrameworks
+		wantGov ComplianceFrameworks
+	}{
+		{
+			name:    "kIsms in government is cleared",
+			entries: []ServiceEntry{{ServiceName: "Azure IoT Central", AzureGovernment: ComplianceFrameworks{Soc1_2_3: true, KIsms: true}}},
+			wantGov: ComplianceFrameworks{Soc1_2_3: true},
+		},
+		{
+			name:    "gsmaSasSm and pci3ds in government are cleared",
+			entries: []ServiceEntry{{ServiceName: "Azure VMWare Solution", AzureGovernment: ComplianceFrameworks{PciDss: true, GsmaSasSm: true, Pci3ds: true}}},
+			wantGov: ComplianceFrameworks{PciDss: true},
+		},
+		{
+			name:    "irap, mtcs and ens in government are cleared",
+			entries: []ServiceEntry{{ServiceName: "Azure Key Vault", AzureGovernment: ComplianceFrameworks{AustraliaIrap: true, SingaporeMtcsLevel3: true, SpainEnsHigh: true}}},
+			wantGov: ComplianceFrameworks{},
+		},
+		{
+			name:    "every flag set keeps only the 11 government columns and all of azure",
+			entries: []ServiceEntry{{ServiceName: "Azure Virtual Network Manager", Azure: all, AzureGovernment: all}},
+			wantAz:  all,
+			wantGov: govColumns,
+		},
+		{
+			name: "flags merged in from a duplicate row are cleared too",
+			entries: []ServiceEntry{
+				{ServiceName: "Azure Update Manager", AzureGovernment: ComplianceFrameworks{Soc1_2_3: true}},
+				{ServiceName: "azure update manager", Azure: ComplianceFrameworks{Pci3ds: true}, AzureGovernment: ComplianceFrameworks{Pci3ds: true}},
+			},
+			wantAz:  ComplianceFrameworks{Pci3ds: true},
+			wantGov: ComplianceFrameworks{Soc1_2_3: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Build(&ComplianceInput{Entries: tt.entries}, "", "").Services
+			if len(got) != 1 {
+				t.Fatalf("got %d services, want 1: %+v", len(got), got)
+			}
+			if got[0].Azure != tt.wantAz {
+				t.Errorf("azure = %+v, want %+v", got[0].Azure, tt.wantAz)
+			}
+			if got[0].AzureGovernment != tt.wantGov {
+				t.Errorf("azureGovernment = %+v, want %+v", got[0].AzureGovernment, tt.wantGov)
+			}
+		})
+	}
+}
+
+func TestGovUnauditedFrameworksNameRealFields(t *testing.T) {
+	keys := map[string]bool{}
+	ft := reflect.TypeOf(ComplianceFrameworks{})
+	for i := 0; i < ft.NumField(); i++ {
+		keys[ft.Field(i).Tag.Get("json")] = true
+	}
+	for _, k := range govUnauditedFrameworks {
+		if !keys[k] {
+			t.Errorf("govUnauditedFrameworks names %q, which is no ComplianceFrameworks field", k)
+		}
+	}
+	if len(govUnauditedFrameworks)+11 != ft.NumField() {
+		t.Errorf("govUnauditedFrameworks has %d entries; with the 11 Government columns that should make %d frameworks", len(govUnauditedFrameworks), ft.NumField())
 	}
 }
