@@ -132,3 +132,49 @@ Added in RSI sitting 4 (2026-12-09) at ecfb804.
 At ecfb804 a full measure read 0.9179 weighted: every public fixture 1.0
 except `behaviour-sync-tested-statements` 0.6039 (raw 215) and
 `starter-tier2-proposes-first` 0.0, held-out 6 of 6 at 1.0.
+
+## behaviour-gov-flags-outside-source-columns
+
+Added in RSI sitting 5 (2026-12-10) at d8f998c.
+
+- Measures: Azure Government coverage that the published matrix claims for a
+  framework the source document does not audit in that cloud. Appendix B of
+  Microsoft's "Azure - Compliance Offerings" PDF (the November 2026 edition,
+  modified 2026-12-07) has 11 columns: CSA STAR Certification, CSA STAR
+  Attestation, ISO 27001/27018, ISO 27017, ISO 27701, ISO 9001/22301/20000-1,
+  SOC 1/2/3, HIPAA BAA, HITRUST, PCI DSS and Germany C5. The scorer reads
+  `data/azure-compliance.json` and counts every `azureGovernment` flag set to
+  true for any other framework (GSMA SAS-SM, K-ISMS, PCI 3DS, Australia IRAP,
+  Singapore MTCS, Spain ENS High). Unreadable data counts as 100. It needs
+  only `python3` from the system, with no Go and no network.
+- Direction: lower is better, scale 10.
+- Baseline: 0.5000, raw 10, in seven rows: Azure IoT Central and Azure Stack
+  Edge (K-ISMS), Azure Update Manager and Microsoft Azure Attestation
+  (PCI 3DS), and Azure Virtual Network Manager, Azure VM Image Builder and
+  Azure VMWare Solution (GSMA SAS-SM and PCI 3DS). The source has no column
+  for those frameworks in the Government table, so a person who filters the
+  Azure Government view by PCI 3DS sees services that are not audited for
+  it there. These flags first appeared with the 2026-11-16 sync. Earlier
+  syncs published three Government PCI 3DS flags and none for GSMA or K-ISMS.
+- Why: the other three data fixtures read 1.0 at d8f998c after the Arc
+  Kubernetes and Entra ID fixes. Every fixture so far checks the matrix's
+  shape (rows, names, claims), not whether a cell matches its source. This
+  one checks cells against the source's own columns. It moves when a sync,
+  parser or data fix stops the model from marking frameworks the Government
+  table does not have.
+- Limit: the 11 columns are fixed in the scorer. If Microsoft adds a column
+  to Appendix B, this fixture must be disabled and added again under a new
+  name with the new list, because fixtures cannot be edited.
+- Re-run by hand from the tree root: the scorer is stored in the Hive store
+  (`sqlite3 -readonly ~/.hive/hive.sqlite "select scorer_cmd from
+  evolution_fixtures where name='behaviour-gov-flags-outside-source-columns'"`).
+  Checked under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`: HEAD
+  raw 10 (0.5000), the same data with the six extra Government frameworks
+  set to false raw 0 (1.0000), broken JSON raw 100 (0.0909). The scorer
+  names each row and framework on stderr.
+
+At d8f998c a full measure read 0.9240 weighted: every public fixture 1.0
+except `behaviour-sync-tested-statements` 0.6320 (raw 225) and
+`starter-tier2-proposes-first` 0.0, held-out 6 of 6 at 1.0. With the new
+fixture alone, `hive evolve measure --ref HEAD --fixture
+behaviour-gov-flags-outside-source-columns` read 0.5000, held-out 6 of 6.
