@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Search, Check, Minus, Share2 } from "lucide-react";
+import { Search, Check, Minus, Share2, Download } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,7 @@ import {
   FRAMEWORK_LABELS,
   FRAMEWORK_FULL_NAMES,
 } from "@/lib/constants";
+import { csvFileName, downloadCsv, toCsv } from "@/lib/csv";
 
 function formatDateTime(dateStr: string | undefined): string {
   if (!dateStr || dateStr === "N/A") return "N/A";
@@ -222,6 +223,13 @@ export function ComplianceMatrix() {
     visibleFrameworks,
   ]);
 
+  const exportCsv = useCallback(() => {
+    downloadCsv(
+      toCsv(filteredServices, visibleFrameworks, cloudToggle),
+      csvFileName(cloudToggle, reportFilter)
+    );
+  }, [filteredServices, visibleFrameworks, cloudToggle, reportFilter]);
+
   const lastCheck = data?.lastCheck || data?.generatedAt || "N/A";
   const lastSync = data?.lastSync || data?.generatedAt || "N/A";
   const disclaimer =
@@ -232,7 +240,7 @@ export function ComplianceMatrix() {
     <div id="compliance-matrix" className="flex flex-1 flex-col scroll-mt-14">
       {/* Page Title */}
       <div className="mx-auto w-full max-w-7xl px-4 pt-6">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
           <div>
             <h2 className="text-2xl font-bold tracking-tight">
               Compliance Matrix
@@ -242,19 +250,32 @@ export function ComplianceMatrix() {
               {FRAMEWORK_KEYS.length} frameworks.
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            className="gap-1.5 shrink-0"
-            onClick={copyShareLink}
-          >
-            {copied ? (
-              <Check className="h-3.5 w-3.5" />
-            ) : (
-              <Share2 className="h-3.5 w-3.5" />
-            )}
-            {copied ? "Copied!" : "Share"}
-          </Button>
+          <div className="flex shrink-0 flex-wrap gap-2 sm:justify-end">
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={exportCsv}
+              disabled={!data || filteredServices.length === 0}
+              title={`Download the ${filteredServices.length} services shown as CSV`}
+            >
+              <Download className="h-3.5 w-3.5" />
+              Export CSV
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              onClick={copyShareLink}
+            >
+              {copied ? (
+                <Check className="h-3.5 w-3.5" />
+              ) : (
+                <Share2 className="h-3.5 w-3.5" />
+              )}
+              {copied ? "Copied!" : "Share"}
+            </Button>
+          </div>
         </div>
         {data && (
           <div className="mt-2 flex gap-4 text-xs text-muted-foreground">
