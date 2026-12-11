@@ -168,6 +168,22 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 		log.Printf("[COMPLIANCE WARNING] %d of %d services have no framework in either cloud", noFramework, len(services))
 	}
 
+	// A service with Azure coverage but no Azure Government flag at all is
+	// either outside the Government audit scope or a whole Government row the
+	// parser dropped (as once happened to Table Storage). Log each one, and a
+	// count, so a dropped row shows in the sync log and can be checked against
+	// Appendix B instead of publishing unseen.
+	azureOnly := 0
+	for _, svc := range services {
+		if svc.Azure != (ComplianceFrameworks{}) && svc.AzureGovernment == (ComplianceFrameworks{}) {
+			log.Printf("[COMPLIANCE WARNING] Service '%s' has Azure flags but no Azure Government flag (check Appendix B for a dropped row)", svc.ServiceName)
+			azureOnly++
+		}
+	}
+	if azureOnly > 0 {
+		log.Printf("[COMPLIANCE WARNING] %d of %d services have Azure flags but no Azure Government flag", azureOnly, len(services))
+	}
+
 	return &AzureComplianceReport{
 		SchemaVersion:     "2.0",
 		GeneratedAt:       input.VerifiedDate,
