@@ -178,3 +178,71 @@ except `behaviour-sync-tested-statements` 0.6320 (raw 225) and
 `starter-tier2-proposes-first` 0.0, held-out 6 of 6 at 1.0. With the new
 fixture alone, `hive evolve measure --ref HEAD --fixture
 behaviour-gov-flags-outside-source-columns` read 0.5000, held-out 6 of 6.
+
+## behaviour-gov-cells-match-source
+
+Added in RSI sitting 6 (2026-12-11) at 6f2885f.
+
+- Measures: Azure Government cells in the published matrix that disagree
+  with Appendix B of Microsoft's "Azure - Compliance Offerings
+  (November 2026)" PDF (whenLastModified 2026-12-07T18:35:39Z, reportDate
+  2026-11-30), cell by cell. The scorer holds an answer key of Appendix B's
+  149 service rows: for each row, which of the 11 Government columns carry a
+  checkmark. It reads `data/azure-compliance.json` and counts every cell
+  where the published `azureGovernment` flag differs from the key, in both
+  directions: coverage the source shows and the site hides, and coverage the
+  site claims that the source does not show. A published service that is not
+  in Appendix B counts its true flags; an Appendix B row with no published
+  row counts its checkmarks. Names are matched after lower-casing, dropping
+  the words "Azure" and "Microsoft", and treating any run of punctuation as
+  one space. Unreadable data counts as 1000. It needs only `python3` from the
+  system, with no Go, no network and no PDF.
+- Direction: lower is better, scale 25.
+- Baseline: 0.3521, raw 46, in 25 rows. The largest gap is "Azure Storage:
+  Table Storage", which the source covers in all 11 Government columns and
+  the site publishes with none, so a person filtering Azure Government by
+  HIPAA BAA or any other framework does not find it. Twelve rows
+  miss a PCI DSS checkmark (Automanage Machine Configuration, Blueprints,
+  Cloud HSM, Container Apps, Database Migration Service, Firewall Manager,
+  Health Data Services, Kubernetes Fleet Manager, Local, Managed Grafana,
+  Purview (Governance), Stack Edge), several miss SOC 1, 2, 3, and a few
+  have a checkmark one column off (Azure Files has ISO 9001 where the source
+  has ISO 27701; IoT Central has HITRUST where the source has PCI DSS and
+  Germany C5). Azure App Testing and Azure Enclave (SOC only) are in the
+  source and not published at all. Most of these look like the model reading
+  a sparse row one column off; the published data dates from the 2026-11-16
+  sync, and the PDF was re-issued on 2026-12-07, so part of the gap may be
+  the newer edition.
+- Why: every data fixture added so far reads 1.0 at 6f2885f (a full measure
+  read 0.9826 weighted, only `behaviour-sync-tested-statements` below 1.0 at
+  0.6685, raw 238). They check the matrix's shape, its names and whole
+  columns the source lacks; none checks whether a cell a person reads is the
+  one Microsoft published. This one does, for the Government table.
+- Limit: the key is fixed to the November 2026 edition. When Microsoft
+  re-issues the PDF with different Government cells, the score drops for a
+  correct sync, and the fixture must be disabled and added again under a new
+  name with a key from the new edition, because fixtures cannot be edited.
+  The Azure (commercial) table is not keyed: its 17 columns are denser and
+  its last column is Singapore OSPAR, which the data has no key for, so a
+  cell diff there needs the framework-list decision first.
+- How the key was made: the PDF downloads without auth (metadata from
+  `api.servicetrust.microsoft.com/api/v2/GetLiveDocumentIncludingOldSeriesDoc/7adf2d9e-d7b5-4e71-bad8-713e6a183cf3/`,
+  then `.../downloadDocuments/<documentId>/<id>`). `pdftotext -bbox` gives
+  every word's box; Appendix B is pages 15 to 22. The checkmark is glyph
+  U+F0FC, and its x position names the column (347, 375, 402, 429, 457, 484,
+  511, 539, 566, 593, 621 for the 11 columns in header order). Each
+  checkmark belongs to the nearest name line above it, which handles names
+  that wrap onto two lines. Page 16 was also checked by eye against a
+  rendered picture.
+- Re-run by hand from the tree root: the scorer is stored in the Hive store
+  (`sqlite3 -readonly ~/.hive/hive.sqlite "select scorer_cmd from
+  evolution_fixtures where name='behaviour-gov-cells-match-source'"`). It
+  names each mismatched row and column on stderr. Checked under
+  `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`: HEAD raw 46
+  (0.3521), the same data with every Government row set from the PDF raw 2
+  (0.9259, the two unpublished rows), broken JSON raw 1000 (0.0244).
+
+At 6f2885f a full measure (before this fixture) read 0.9826 weighted: every
+public fixture 1.0 except `behaviour-sync-tested-statements` 0.6685 (raw
+238), held-out 6 of 6 at 1.0. `hive evolve measure --ref HEAD --fixture
+behaviour-gov-cells-match-source` read 0.3521, held-out 6 of 6.
