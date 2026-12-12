@@ -434,6 +434,41 @@ func TestUserPromptMatchesReport(t *testing.T) {
 	}
 }
 
+// TestPromptMatchesAzureColumnsByHeader checks that both prompts tell the
+// model to read the Azure table's columns by header, ignore columns that are
+// not one of the 17 frameworks (Appendix A has a Singapore OSPAR column at its
+// right edge) and leave a framework without a column (Australia IRAP) false.
+// Matching by position read the Azure table one column off: OSPAR became
+// Spain ENS High and Spain ENS High became Singapore MTCS Level 3.
+func TestPromptMatchesAzureColumnsByHeader(t *testing.T) {
+	for _, p := range []struct {
+		name   string
+		prompt string
+		want   []string
+	}{
+		{"system", buildSystemPrompt(), []string{
+			"Match the Azure (commercial) table's columns by their header text",
+			"never\n  by position",
+			`"Singapore OSPAR"`,
+			"must be ignored",
+			"Australia IRAP, which the November 2026 edition does not have) is always\n  false in azure",
+		}},
+		{"user", buildUserPrompt(), []string{
+			"columns by their header text, not by their position",
+			`"Singapore OSPAR"`,
+			"Australia IRAP in the Azure table) to false",
+		}},
+	} {
+		t.Run(p.name, func(t *testing.T) {
+			for _, w := range p.want {
+				if !strings.Contains(p.prompt, w) {
+					t.Errorf("%s prompt lacks %q", p.name, w)
+				}
+			}
+		})
+	}
+}
+
 func contains(list []string, s string) bool {
 	for _, v := range list {
 		if v == s {
