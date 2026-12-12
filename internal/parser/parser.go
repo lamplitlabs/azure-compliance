@@ -326,7 +326,8 @@ The document has a matrix showing Azure services as rows and compliance
 frameworks as columns. There are two separate tables: one for Azure
 (commercial) and one for Azure Government.
 
-The compliance frameworks (columns) are:
+The 17 compliance frameworks to report (the output keys; this is NOT the
+order or the set of columns in either table) are:
 1. CSA STAR Certification
 2. CSA STAR Attestation
 3. ISO 27001, 27018
@@ -347,12 +348,22 @@ The compliance frameworks (columns) are:
 
 Rules:
 - Extract EVERY Azure service row from both the Azure and Azure Government tables.
+- Match the Azure (commercial) table's columns by their header text, never
+  by position or by the numbered list above. Read each column's header and
+  map it to the framework of the same name. A column whose header is not one
+  of the 17 frameworks (for example "Singapore OSPAR", which sits at the
+  right edge of the Azure table) must be ignored: never copy its cells into
+  a neighbouring framework such as Spain ENS High or Singapore MTCS Level 3.
+  A framework with no column of its own in the Azure table (for example
+  Australia IRAP, which the November 2026 edition does not have) is always
+  false in azure, whatever the Azure Government table says for that service.
 - The Azure Government table has only 11 columns: CSA STAR Certification;
   CSA STAR Attestation; ISO 27001, 27018; ISO 27017; ISO 27701;
   ISO 9001, 22301, 20000-1; SOC 1, 2, 3; HIPAA BAA; HITRUST; PCI DSS;
   Germany C5. Every other framework (GSMA SAS-SM, K-ISMS, PCI 3DS,
   Australia IRAP, Singapore MTCS Level 3, Spain ENS High) is always false
   in azureGovernment, whatever the Azure table says for that service.
+  Match the Azure Government table's columns by header text too.
 - For each service, set each framework flag to true if the cell contains a checkmark,
   "Yes", or similar positive indicator; set to false otherwise.
 - Use the exact service names as they appear in the document.
@@ -367,6 +378,11 @@ There are two tables: one for Azure (commercial) and one for Azure Government.
 
 For each Azure service, return its compliance status across all 17 frameworks
 for both Azure and Azure Government clouds.
+
+Match each table's columns by their header text, not by their position: ignore
+a column whose header is not one of the 17 frameworks (such as "Singapore OSPAR"
+in the Azure table), and set a framework that has no column in a table (such as
+Australia IRAP in the Azure table) to false for that cloud.
 
 Return a JSON object with this structure:
 {
