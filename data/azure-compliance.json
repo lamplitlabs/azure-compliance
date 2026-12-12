@@ -662,8 +662,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -703,8 +703,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -732,16 +732,16 @@
         "csaStarCertification": true,
         "csaStarAttestation": false,
         "iso27001_27018": true,
-        "iso27017": false,
+        "iso27017": true,
         "iso27701": true,
-        "iso9001_22301_20000": false,
-        "soc1_2_3": true,
-        "gsmaSasSm": false,
+        "iso9001_22301_20000": true,
+        "soc1_2_3": false,
+        "gsmaSasSm": true,
         "hipaaBaa": true,
-        "hitrust": false,
-        "kIsms": true,
+        "hitrust": true,
+        "kIsms": false,
         "pci3ds": false,
-        "pciDss": true,
+        "pciDss": false,
         "australiaIrap": false,
         "germanyC5": false,
         "singaporeMtcsLevel3": false,
@@ -1072,8 +1072,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -1113,8 +1113,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": false,
-        "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "singaporeMtcsLevel3": false,
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -1186,7 +1186,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": true,
-        "soc1_2_3": true,
+        "soc1_2_3": false,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -1309,7 +1309,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": true,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -1555,7 +1555,7 @@
         "iso27017": false,
         "iso27701": false,
         "iso9001_22301_20000": false,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": false,
         "hipaaBaa": true,
         "hitrust": true,
@@ -1687,8 +1687,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -1893,7 +1893,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -2139,7 +2139,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -2178,9 +2178,9 @@
         "pci3ds": false,
         "pciDss": false,
         "australiaIrap": false,
-        "germanyC5": true,
+        "germanyC5": false,
         "singaporeMtcsLevel3": false,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -2344,7 +2344,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -2375,7 +2375,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": true,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -2425,8 +2425,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -2590,7 +2590,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -2621,7 +2621,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": false,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -2630,8 +2630,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": false,
-        "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "singaporeMtcsLevel3": false,
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -2754,7 +2754,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -2794,8 +2794,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -2917,8 +2917,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -2958,8 +2958,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3082,7 +3082,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -3122,8 +3122,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3204,8 +3204,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3245,8 +3245,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3286,8 +3286,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3400,7 +3400,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": true,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -3409,8 +3409,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": false,
-        "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "singaporeMtcsLevel3": false,
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3450,8 +3450,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -3532,7 +3532,7 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
+        "singaporeMtcsLevel3": true,
         "spainEnsHigh": false
       },
       "azureGovernment": {
@@ -3574,7 +3574,7 @@
         "australiaIrap": false,
         "germanyC5": false,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -3646,17 +3646,17 @@
         "iso27017": false,
         "iso27701": false,
         "iso9001_22301_20000": false,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
-        "hipaaBaa": true,
+        "hipaaBaa": false,
         "hitrust": false,
         "kIsms": false,
         "pci3ds": false,
         "pciDss": false,
         "australiaIrap": false,
-        "germanyC5": false,
+        "germanyC5": true,
         "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -3860,7 +3860,7 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
+        "singaporeMtcsLevel3": true,
         "spainEnsHigh": false
       },
       "azureGovernment": {
@@ -3892,7 +3892,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": true,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -3901,8 +3901,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": false,
-        "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "singaporeMtcsLevel3": false,
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -3943,7 +3943,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -3984,7 +3984,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -4015,7 +4015,7 @@
         "iso27017": true,
         "iso27701": true,
         "iso9001_22301_20000": true,
-        "soc1_2_3": false,
+        "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
         "hitrust": true,
@@ -4188,8 +4188,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -4271,7 +4271,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -4352,8 +4352,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -4517,7 +4517,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -4551,13 +4551,13 @@
         "soc1_2_3": true,
         "gsmaSasSm": true,
         "hipaaBaa": true,
-        "hitrust": false,
-        "kIsms": true,
-        "pci3ds": false,
+        "hitrust": true,
+        "kIsms": false,
+        "pci3ds": true,
         "pciDss": true,
         "australiaIrap": false,
-        "germanyC5": true,
-        "singaporeMtcsLevel3": false,
+        "germanyC5": false,
+        "singaporeMtcsLevel3": true,
         "spainEnsHigh": true
       },
       "azureGovernment": {
@@ -4640,7 +4640,7 @@
         "australiaIrap": true,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -4721,8 +4721,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -4762,7 +4762,7 @@
         "pciDss": true,
         "australiaIrap": true,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
+        "singaporeMtcsLevel3": true,
         "spainEnsHigh": false
       },
       "azureGovernment": {
@@ -4804,7 +4804,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -4844,8 +4844,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -5172,8 +5172,8 @@
         "pciDss": true,
         "australiaIrap": true,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -5418,8 +5418,8 @@
         "pciDss": true,
         "australiaIrap": true,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -5541,8 +5541,8 @@
         "pciDss": true,
         "australiaIrap": true,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -5622,9 +5622,9 @@
         "pci3ds": false,
         "pciDss": false,
         "australiaIrap": false,
-        "germanyC5": true,
+        "germanyC5": false,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -5746,7 +5746,7 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
+        "singaporeMtcsLevel3": true,
         "spainEnsHigh": false
       },
       "azureGovernment": {
@@ -5828,8 +5828,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -5911,7 +5911,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -6033,8 +6033,8 @@
         "pciDss": true,
         "australiaIrap": true,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -6074,8 +6074,8 @@
         "pciDss": true,
         "australiaIrap": true,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -6608,7 +6608,7 @@
         "australiaIrap": false,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -6690,7 +6690,7 @@
         "australiaIrap": true,
         "germanyC5": true,
         "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -6730,8 +6730,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -7181,8 +7181,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": true,
-        "singaporeMtcsLevel3": false,
-        "spainEnsHigh": true
+        "singaporeMtcsLevel3": true,
+        "spainEnsHigh": false
       },
       "azureGovernment": {
         "csaStarCertification": true,
@@ -8247,8 +8247,8 @@
         "pciDss": true,
         "australiaIrap": false,
         "germanyC5": false,
-        "singaporeMtcsLevel3": true,
-        "spainEnsHigh": false
+        "singaporeMtcsLevel3": false,
+        "spainEnsHigh": true
       },
       "azureGovernment": {
         "csaStarCertification": false,
@@ -8367,10 +8367,10 @@
         "hitrust": true,
         "kIsms": true,
         "pci3ds": true,
-        "pciDss": false,
+        "pciDss": true,
         "australiaIrap": true,
         "germanyC5": false,
-        "singaporeMtcsLevel3": false,
+        "singaporeMtcsLevel3": true,
         "spainEnsHigh": false
       },
       "azureGovernment": {
