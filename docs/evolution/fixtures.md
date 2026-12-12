@@ -246,3 +246,56 @@ At 6f2885f a full measure (before this fixture) read 0.9826 weighted: every
 public fixture 1.0 except `behaviour-sync-tested-statements` 0.6685 (raw
 238), held-out 6 of 6 at 1.0. `hive evolve measure --ref HEAD --fixture
 behaviour-gov-cells-match-source` read 0.3521, held-out 6 of 6.
+
+## behaviour-azure-cells-match-source
+
+Added in RSI sitting 7 (2026-12-12) at 496e1f4.
+
+- Measures: Azure (commercial) cells in the published matrix that disagree
+  with Appendix A ("Azure Services in Audit Scope", PDF pages 5-14) of
+  Microsoft's "Azure - Compliance Offerings (November 2026)" PDF
+  (whenLastModified 2026-12-07T18:35:39Z, reportDate 2026-11-30), cell by
+  cell. It is the commercial twin of `behaviour-gov-cells-match-source`. The
+  scorer holds an answer key of Appendix A's 206 service rows: for each row,
+  which of the 16 columns the site also publishes carry a checkmark. It reads
+  `data/azure-compliance.json` and counts every cell where the published
+  `azure` flag differs from the key, in both directions. A published service
+  that is not in Appendix A counts its true flags; an Appendix A row with no
+  published row counts its checkmarks. Names are matched as in the Gov
+  fixture (lower-case, the words "Azure" and "Microsoft" dropped, footnote
+  digits after a name dropped from the key, punctuation runs as one space).
+  Unreadable data counts as 1000. It needs only `python3` from the system.
+- Columns: Appendix A has 17 columns in this edition: the site's 17 minus
+  Australia IRAP, plus Singapore OSPAR (x 591). The key holds the 16 shared
+  ones; `australiaIrap` and OSPAR are not scored, so a sync that drops the 42
+  published IRAP flags neither gains nor loses here. The checkmarks are glyph
+  U+F0FC from `pdftotext -bbox`, columns at x 267, 289, 309, 332, 354, 374,
+  394, 414, 435, 455, 475, 495, 515, 535, 554, 574, 594; two names wrap onto a
+  second line (Arc-enabled System Center Virtual Machine Manager, NAT
+  Gateway).
+- Direction: lower is better, scale 25.
+- Baseline: 0.1799, raw 114, in 64 rows. 69 cells hide coverage the source
+  shows and 41 claim coverage the source does not show, in 61 published rows;
+  the other 4 are the unpublished rows Azure App Testing, Azure Enclave (SOC
+  1, 2, 3 each) and Azure Managed Redis (SOC 1, 2, 3 and HIPAA BAA). Most of
+  the gap is in the two right-hand columns: Singapore MTCS Level 3 (36 cells)
+  and Spain ENS High (49 cells) are often a column off, which fits the model
+  reading the PDF's added OSPAR column as Spain ENS High and Spain ENS High as
+  MTCS; the published data dates from the 2026-11-16 sync of an older
+  edition, so part of the gap may be that edition. Sparse rows are read one
+  column off as well: Artifact Signing publishes 7 wrong cells, Network
+  Function Manager 5.
+- Range: the published data with every Appendix A row set from the PDF (and
+  IRAP false) scores raw 4 (0.8621, the three unpublished rows); broken JSON
+  scores raw 1000 (0.0244). Checked under
+  `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-azure-cells-match-source'"`) and names each mismatched row
+  and column on stderr.
+
+At 496e1f4 `hive evolve measure --ref HEAD` read 0.8950 weighted with this
+fixture at 0.1799: `behaviour-gov-cells-match-source` 0.9259,
+`behaviour-sync-tested-statements` 0.6882, `starter-tier2-proposes-first`
+0.0000 (as in the cached baseline), every other public fixture 1.0, held-out
+6 of 6 at 1.0.
