@@ -16,7 +16,9 @@ import {
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -34,6 +36,12 @@ import {
   FRAMEWORK_LABELS,
   FRAMEWORK_FULL_NAMES,
 } from "@/lib/constants";
+import {
+  cloudFrameworks,
+  effectiveReport,
+  unauditedFrameworks,
+  visibleFrameworks as frameworksShown,
+} from "@/lib/frameworks";
 import { csvFileName, downloadCsv, toCsv } from "@/lib/csv";
 
 function formatDateTime(dateStr: string | undefined): string {
@@ -181,11 +189,15 @@ export function ComplianceMatrix() {
     loadData();
   }, []);
 
-  // Determine which framework columns to show
-  const visibleFrameworks = useMemo<FrameworkKey[]>(() => {
-    if (reportFilter === "all") return FRAMEWORK_KEYS;
-    return [reportFilter];
-  }, [reportFilter]);
+  // Determine which framework columns to show: in Azure Government only the
+  // frameworks the source audits there (Appendix B), and a framework it does
+  // not audit falls back to all of those.
+  const activeReport = effectiveReport(cloudToggle, reportFilter);
+  const visibleFrameworks = useMemo<FrameworkKey[]>(
+    () => frameworksShown(cloudToggle, reportFilter),
+    [cloudToggle, reportFilter]
+  );
+  const unaudited = unauditedFrameworks(cloudToggle);
 
   const filteredServices = useMemo(() => {
     if (!data) return [];
@@ -226,9 +238,9 @@ export function ComplianceMatrix() {
   const exportCsv = useCallback(() => {
     downloadCsv(
       toCsv(filteredServices, visibleFrameworks, cloudToggle),
-      csvFileName(cloudToggle, reportFilter)
+      csvFileName(cloudToggle, activeReport)
     );
-  }, [filteredServices, visibleFrameworks, cloudToggle, reportFilter]);
+  }, [filteredServices, visibleFrameworks, cloudToggle, activeReport]);
 
   const lastCheck = data?.lastCheck || data?.generatedAt || "N/A";
   const lastSync = data?.lastSync || data?.generatedAt || "N/A";
@@ -338,7 +350,7 @@ export function ComplianceMatrix() {
 
         {/* Compliance Report Selector (default: Germany C5) */}
         <Select
-          value={reportFilter}
+          value={activeReport}
           onValueChange={(v) => {
             if (v !== null) setReportFilter(v as ReportFilter);
           }}
@@ -348,11 +360,21 @@ export function ComplianceMatrix() {
           </SelectTrigger>
           <SelectContent>
             <SelectItem value="all">All Frameworks</SelectItem>
-            {FRAMEWORK_KEYS.map((key) => (
+            {cloudFrameworks(cloudToggle).map((key) => (
               <SelectItem key={key} value={key}>
                 {FRAMEWORK_FULL_NAMES[key]}
               </SelectItem>
             ))}
+            {unaudited.length > 0 && (
+              <SelectGroup>
+                <SelectLabel>Not in the Azure Government source</SelectLabel>
+                {unaudited.map((key) => (
+                  <SelectItem key={key} value={key} disabled>
+                    {FRAMEWORK_FULL_NAMES[key]}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            )}
           </SelectContent>
         </Select>
 
@@ -394,7 +416,7 @@ export function ComplianceMatrix() {
             <span className="font-semibold text-foreground">
               {visibleFrameworks.length}
             </span>
-            {reportFilter !== "all" && (
+            {visibleFrameworks.length < FRAMEWORK_KEYS.length && (
               <span className="text-xs"> of {FRAMEWORK_KEYS.length}</span>
             )}
           </span>
@@ -405,6 +427,23 @@ export function ComplianceMatrix() {
             </span>
           </span>
         </div>
+      )}
+
+      {/* Azure Government source note */}
+      {data && unaudited.length > 0 && (
+        <p className="mx-auto mt-2 w-full max-w-7xl px-4 text-xs text-muted-foreground">
+          {reportFilter !== activeReport && (
+            <>
+              {FRAMEWORK_FULL_NAMES[reportFilter as FrameworkKey]} is not
+              audited for Azure Government, so all audited frameworks are
+              shown.{" "}
+            </>
+          )}
+          Microsoft&apos;s Azure Government table (Appendix B) audits{" "}
+          {FRAMEWORK_KEYS.length - unaudited.length} of the{" "}
+          {FRAMEWORK_KEYS.length} frameworks; it has no column for{" "}
+          {unaudited.map((k) => FRAMEWORK_FULL_NAMES[k]).join(", ")}.
+        </p>
       )}
 
       {/* Table */}

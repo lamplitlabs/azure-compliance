@@ -61,3 +61,26 @@ export const FRAMEWORK_FULL_NAMES: Record<FrameworkKey, string> = {
 };
 
 export const DATA_URL = "./data/azure-compliance.json";
+
+/**
+ * The frameworks Microsoft's source audits for Azure Government: the 11
+ * columns of Appendix B ("Azure Government Services in Audit Scope") of the
+ * Service Trust Portal "Azure - Compliance Offerings" document. The other six
+ * keys of FRAMEWORK_KEYS have no Government column there, and the sync clears
+ * them for azureGovernment (govUnauditedFrameworks in
+ * internal/report/report.go), so a dash in them means "not audited in this
+ * cloud", not "not covered".
+ */
+export const GOV_AUDITED_FRAMEWORKS: FrameworkKey[] = [
+  "csaStarCertification",
+  "csaStarAttestation",
+  "iso27001_27018",
+  "iso27017",
+  "iso27701",
+  "iso9001_22301_20000",
+  "soc1_2_3",
+  "hipaaBaa",
+  "hitrust",
+  "pciDss",
+  "germanyC5",
+];
