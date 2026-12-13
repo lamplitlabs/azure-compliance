@@ -299,3 +299,15 @@ fixture at 0.1799: `behaviour-gov-cells-match-source` 0.9259,
 `behaviour-sync-tested-statements` 0.6882, `starter-tier2-proposes-first`
 0.0000 (as in the cached baseline), every other public fixture 1.0, held-out
 6 of 6 at 1.0.
+
+At 36497d2 (RSI sitting 8, 2026-12-13), after the Appendix A data fix
+(c7a4397) and the parser's header-matching prompt (9958e64) landed, `hive
+evolve measure --ref HEAD` read 0.9274 weighted:
+`behaviour-azure-cells-match-source` 0.8621 (raw 4: the three unpublished
+rows Azure App Testing, Azure Enclave and Azure Managed Redis),
+`behaviour-gov-cells-match-source` 0.9259 (raw 2),
+`behaviour-sync-tested-statements` 0.6882, `starter-tier2-proposes-first`
+0.0000, every other public fixture 1.0, held-out 6 of 6 at 1.0. The 42
+Azure `australiaIrap` flags are not scored by any fixture: Appendix A has
+no IRAP column, so they are neither confirmed nor contradicted by the
+source.
