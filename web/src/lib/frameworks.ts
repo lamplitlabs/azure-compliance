@@ -1,13 +1,29 @@
 import type { CloudToggle, FrameworkKey, ReportFilter } from "@/types/compliance";
-import { FRAMEWORK_KEYS, GOV_AUDITED_FRAMEWORKS } from "@/lib/constants";
+import {
+  AZURE_AUDITED_FRAMEWORKS,
+  FRAMEWORK_KEYS,
+  GOV_AUDITED_FRAMEWORKS,
+} from "@/lib/constants";
 
 /**
  * The frameworks the source audits in a cloud, in FRAMEWORK_KEYS order:
- * all 17 for Azure, the 11 Appendix B columns for Azure Government.
+ * the 16 Appendix A columns for Azure, the 11 Appendix B columns for Azure
+ * Government.
  */
 export function cloudFrameworks(cloud: CloudToggle): FrameworkKey[] {
-  if (cloud === "azure") return FRAMEWORK_KEYS;
-  return FRAMEWORK_KEYS.filter((k) => GOV_AUDITED_FRAMEWORKS.includes(k));
+  const audited =
+    cloud === "azure" ? AZURE_AUDITED_FRAMEWORKS : GOV_AUDITED_FRAMEWORKS;
+  return FRAMEWORK_KEYS.filter((k) => audited.includes(k));
+}
+
+/** The cloud's name and the appendix of the source that audits it. */
+export function cloudSource(cloud: CloudToggle): {
+  name: string;
+  appendix: string;
+} {
+  return cloud === "azure"
+    ? { name: "Azure", appendix: "Appendix A" }
+    : { name: "Azure Government", appendix: "Appendix B" };
 }
 
 /** The frameworks of FRAMEWORK_KEYS the source does not audit in a cloud. */
