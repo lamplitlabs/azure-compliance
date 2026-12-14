@@ -28,7 +28,6 @@ import {
   type ComplianceFilter,
   type FrameworkKey,
   type ReportFilter,
-  type ServiceEntry,
 } from "@/types/compliance";
 import {
   DATA_URL,
@@ -40,6 +39,7 @@ import {
   cloudFrameworks,
   cloudSource,
   effectiveReport,
+  filterServices,
   unauditedFrameworks,
   visibleFrameworks as frameworksShown,
 } from "@/lib/frameworks";
@@ -201,34 +201,16 @@ export function ComplianceMatrix() {
   const unaudited = unauditedFrameworks(cloudToggle);
   const source = cloudSource(cloudToggle);
 
+  // The rows on screen are the rows Export CSV writes.
   const filteredServices = useMemo(() => {
     if (!data) return [];
-
-    return data.services.filter((svc) => {
-      // Search filter
-      if (
-        debouncedSearch &&
-        !svc.serviceName.toLowerCase().includes(debouncedSearch.toLowerCase())
-      )
-        return false;
-
-      // Cloud-specific compliance data
-      const cloudData =
-        cloudToggle === "azure" ? svc.azure : svc.azureGovernment;
-
-      // Compliance level filter
-      if (complianceFilter !== "all") {
-        const count = visibleFrameworks.filter((k) => cloudData[k]).length;
-        const max = visibleFrameworks.length;
-
-        if (complianceFilter === "compliant" && count < max) return false;
-        if (complianceFilter === "partial" && (count === 0 || count === max))
-          return false;
-        if (complianceFilter === "none" && count > 0) return false;
-      }
-
-      return true;
-    });
+    return filterServices(
+      data.services,
+      debouncedSearch,
+      cloudToggle,
+      complianceFilter,
+      visibleFrameworks
+    );
   }, [
     data,
     debouncedSearch,
