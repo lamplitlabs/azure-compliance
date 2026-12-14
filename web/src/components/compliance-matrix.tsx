@@ -38,6 +38,7 @@ import {
 } from "@/lib/constants";
 import {
   cloudFrameworks,
+  cloudSource,
   effectiveReport,
   unauditedFrameworks,
   visibleFrameworks as frameworksShown,
@@ -189,15 +190,16 @@ export function ComplianceMatrix() {
     loadData();
   }, []);
 
-  // Determine which framework columns to show: in Azure Government only the
-  // frameworks the source audits there (Appendix B), and a framework it does
-  // not audit falls back to all of those.
+  // Determine which framework columns to show: only the frameworks the source
+  // audits in this cloud (Appendix A for Azure, Appendix B for Azure
+  // Government), and a framework it does not audit falls back to all of those.
   const activeReport = effectiveReport(cloudToggle, reportFilter);
   const visibleFrameworks = useMemo<FrameworkKey[]>(
     () => frameworksShown(cloudToggle, reportFilter),
     [cloudToggle, reportFilter]
   );
   const unaudited = unauditedFrameworks(cloudToggle);
+  const source = cloudSource(cloudToggle);
 
   const filteredServices = useMemo(() => {
     if (!data) return [];
@@ -367,7 +369,7 @@ export function ComplianceMatrix() {
             ))}
             {unaudited.length > 0 && (
               <SelectGroup>
-                <SelectLabel>Not in the Azure Government source</SelectLabel>
+                <SelectLabel>Not in the {source.name} source</SelectLabel>
                 {unaudited.map((key) => (
                   <SelectItem key={key} value={key} disabled>
                     {FRAMEWORK_FULL_NAMES[key]}
@@ -429,17 +431,17 @@ export function ComplianceMatrix() {
         </div>
       )}
 
-      {/* Azure Government source note */}
+      {/* Source note: the frameworks this cloud's appendix has no column for */}
       {data && unaudited.length > 0 && (
         <p className="mx-auto mt-2 w-full max-w-7xl px-4 text-xs text-muted-foreground">
           {reportFilter !== activeReport && (
             <>
               {FRAMEWORK_FULL_NAMES[reportFilter as FrameworkKey]} is not
-              audited for Azure Government, so all audited frameworks are
+              audited for {source.name}, so all audited frameworks are
               shown.{" "}
             </>
           )}
-          Microsoft&apos;s Azure Government table (Appendix B) audits{" "}
+          Microsoft&apos;s {source.name} table ({source.appendix}) audits{" "}
           {FRAMEWORK_KEYS.length - unaudited.length} of the{" "}
           {FRAMEWORK_KEYS.length} frameworks; it has no column for{" "}
           {unaudited.map((k) => FRAMEWORK_FULL_NAMES[k]).join(", ")}.

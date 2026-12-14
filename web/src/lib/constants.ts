@@ -84,3 +84,16 @@ export const GOV_AUDITED_FRAMEWORKS: FrameworkKey[] = [
   "pciDss",
   "germanyC5",
 ];
+
+/**
+ * The frameworks Microsoft's source audits for Azure (commercial): the 16
+ * columns of Appendix A ("Azure Services in Audit Scope") of the November 2026
+ * edition of the Service Trust Portal "Azure - Compliance Offerings" document
+ * that this site publishes. That edition has no Australia IRAP column (its
+ * extra Singapore OSPAR column is not one of FRAMEWORK_KEYS), so the IRAP
+ * flags some rows still carry are left over from an older edition and a dash
+ * there means "not audited in this source", not "not covered".
+ */
+export const AZURE_AUDITED_FRAMEWORKS: FrameworkKey[] = FRAMEWORK_KEYS.filter(
+  (k) => k !== "australiaIrap"
+);
