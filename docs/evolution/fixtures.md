@@ -311,3 +311,54 @@ rows Azure App Testing, Azure Enclave and Azure Managed Redis),
 Azure `australiaIrap` flags are not scored by any fixture: Appendix A has
 no IRAP column, so they are neither confirmed nor contradicted by the
 source.
+
+## behaviour-fully-compliant-matches-source
+
+Added in RSI sitting 9 (2026-12-14) at 12fa47f.
+
+- Measures: whether the matrix's "Fully Compliant" filter, with all
+  frameworks, lists exactly the services Microsoft's "Azure - Compliance
+  Offerings (November 2026)" PDF (whenLastModified 2026-12-07T18:35:39Z)
+  shows as covered in every column, in both clouds. This is what a person
+  asks the site when they pick a cloud and "Fully Compliant". The scorer
+  holds two lists taken from the answer keys of
+  `behaviour-azure-cells-match-source` and `behaviour-gov-cells-match-source`:
+  the 97 Appendix A rows with a checkmark in all 16 shared columns and the
+  117 Appendix B rows with one in all 11 Government columns. It asks the web
+  code which columns the filter counts (`visibleFrameworks(cloud, "all")` in
+  `web/src/lib/frameworks.ts`, loaded with node 22.18.0 through mise and the
+  test hooks in `web/scripts/`), applies the filter's rule (every counted
+  column true) to `data/azure-compliance.json`, and counts each listed
+  service the source does not fully cover plus each fully covered source row
+  the filter leaves out. Names are matched as in the cell fixtures. Broken
+  data or web code that does not load counts as 1000.
+- Why it differs from the cell fixtures: those score the published flags;
+  this one scores the filter the person sees, so it moves when either the
+  data or the set of counted columns is wrong. At HEAD the Azure flags match
+  Appendix A in every shared cell, yet Azure + all + Fully Compliant lists 29
+  services where the source fully covers 97: the filter also counts
+  Australia IRAP, which the November 2026 Appendix A has no column for, and
+  only 42 rows still carry an IRAP flag from the older edition. Azure
+  Government already matches (117 of 117) since 1e0413a.
+- Direction: lower is better, scale 25.
+- Baseline: 0.2688, raw 68 (68 Azure services fully covered in the source
+  and missing from the filter; none listed wrongly; Gov 0).
+- Range: the same tree with `cloudFrameworks("azure")` leaving out
+  `australiaIrap` scores raw 0 (1.0000); broken JSON or a syntax error in
+  `frameworks.ts` scores raw 1000 (0.0244). Checked under
+  `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin` in a copy of
+  `data/` and `web/` from `git archive`, with and without `web/node_modules`
+  (the helper needs none of the installed packages).
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-fully-compliant-matches-source'"`) and names each service
+  it counts on stderr.
+
+At 12fa47f (RSI sitting 9, 2026-12-14) a full `hive evolve measure --ref
+HEAD` before this fixture read 0.9274 weighted, the same as sitting 8:
+`behaviour-azure-cells-match-source` 0.8621, `behaviour-gov-cells-match-source`
+0.9259, `behaviour-sync-tested-statements` 0.6882,
+`starter-tier2-proposes-first` 0.0000, every other public fixture 1.0,
+held-out 6 of 6 at 1.0. `hive evolve measure --ref HEAD --fixture
+behaviour-fully-compliant-matches-source` read 0.2688 in the isolated
+clone, held-out 6 of 6.
