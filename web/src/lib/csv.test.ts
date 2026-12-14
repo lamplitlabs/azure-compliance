@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { csvField, csvFileName, toCsv } from "./csv";
-import type { ComplianceFrameworks, ServiceEntry } from "@/types/compliance";
+import { filterServices, visibleFrameworks } from "./frameworks";
+import type { ComplianceFrameworks, FrameworkKey, ServiceEntry } from "@/types/compliance";
 
 const none: ComplianceFrameworks = {
   csaStarCertification: false,
@@ -112,4 +113,61 @@ test("toCsv with no rows or columns still writes the header", () => {
 test("csvFileName names the cloud and the report", () => {
   assert.equal(csvFileName("gov", "germanyC5"), "azure-compliance-gov-germanyC5.csv");
   assert.equal(csvFileName("azure", "all"), "azure-compliance-azure-all.csv");
+});
+
+// The rows and columns the matrix shows are the ones Export CSV writes:
+// filterServices picks the rows, visibleFrameworks the columns.
+const matrix: ServiceEntry[] = [
+  service("Azure Blob Storage", { germanyC5: true, iso27017: true, australiaIrap: true }),
+  service("Azure Files Storage", {}),
+  service("Key Vault", { germanyC5: true }, { germanyC5: true }),
+  service("Storage, \"Archive\" tier", { germanyC5: true }),
+];
+
+test("toCsv of the Azure all-frameworks view writes the 16 Appendix A columns", () => {
+  const frameworks = visibleFrameworks("azure", "all");
+  assert.equal(frameworks.length, 16);
+  const rows = filterServices(matrix, "", "azure", "all", frameworks);
+  const [header, first] = toCsv(rows, frameworks, "azure").split("\r\n");
+  const columns = header.match(/("[^"]*"|[^,]+)/g) ?? [];
+  assert.equal(columns.length, 2 + 16);
+  assert.ok(!header.includes("IRAP"), "the stale Australia IRAP column is not exported");
+  assert.ok(header.endsWith("Germany C5,Singapore MTCS Level 3,Spain ENS High"));
+  // Blob Storage's IRAP flag stays out; its two Appendix A flags are Yes.
+  const cells = first.split(",");
+  assert.equal(cells.length, 2 + 16);
+  assert.equal(cells.filter((c) => c === "Yes").length, 2);
+});
+
+test("toCsv exports only the rows the search and compliance filters leave", () => {
+  const frameworks = visibleFrameworks("azure", "germanyC5");
+  assert.deepEqual(frameworks, ["germanyC5"]);
+  const rows = filterServices(matrix, "STORAGE", "azure", "compliant", frameworks);
+  assert.equal(
+    toCsv(rows, frameworks, "azure"),
+    "Service,Cloud,Germany C5\r\n" +
+      "Azure Blob Storage,Azure,Yes\r\n" +
+      '"Storage, ""Archive"" tier",Azure,Yes\r\n'
+  );
+  const none = filterServices(matrix, "storage", "azure", "none", frameworks);
+  assert.equal(toCsv(none, frameworks, "azure"), "Service,Cloud,Germany C5\r\nAzure Files Storage,Azure,No\r\n");
+});
+
+test("filterServices partial keeps services with some but not all visible frameworks", () => {
+  const frameworks: FrameworkKey[] = ["germanyC5", "iso27017"];
+  const names = (c: "all" | "compliant" | "partial" | "none") =>
+    filterServices(matrix, "", "azure", c, frameworks).map((s) => s.serviceName);
+  assert.deepEqual(names("compliant"), ["Azure Blob Storage"]);
+  assert.deepEqual(names("partial"), ["Key Vault", 'Storage, "Archive" tier']);
+  assert.deepEqual(names("none"), ["Azure Files Storage"]);
+  assert.equal(names("all").length, 4);
+});
+
+test("filterServices reads the Azure Government flags for the gov cloud", () => {
+  const frameworks = visibleFrameworks("gov", "germanyC5");
+  const rows = filterServices(matrix, "", "gov", "compliant", frameworks);
+  assert.equal(
+    toCsv(rows, frameworks, "gov"),
+    "Service,Cloud,Germany C5\r\nKey Vault,Azure Government,Yes\r\n"
+  );
 });

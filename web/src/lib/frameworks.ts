@@ -1,4 +1,10 @@
-import type { CloudToggle, FrameworkKey, ReportFilter } from "@/types/compliance";
+import type {
+  CloudToggle,
+  ComplianceFilter,
+  FrameworkKey,
+  ReportFilter,
+  ServiceEntry,
+} from "@/types/compliance";
 import {
   AZURE_AUDITED_FRAMEWORKS,
   FRAMEWORK_KEYS,
@@ -55,4 +61,32 @@ export function visibleFrameworks(
 ): FrameworkKey[] {
   const effective = effectiveReport(cloud, report);
   return effective === "all" ? cloudFrameworks(cloud) : [effective];
+}
+
+/**
+ * The services the matrix lists, counts and exports: those whose name holds
+ * the search text (any case), and, for a compliance filter other than "all",
+ * whose count of covered frameworks among the visible ones in this cloud is
+ * all of them ("compliant"), some but not all ("partial") or none ("none").
+ */
+export function filterServices(
+  services: ServiceEntry[],
+  search: string,
+  cloud: CloudToggle,
+  compliance: ComplianceFilter,
+  frameworks: FrameworkKey[]
+): ServiceEntry[] {
+  const needle = search.toLowerCase();
+  return services.filter((svc) => {
+    if (needle && !svc.serviceName.toLowerCase().includes(needle)) return false;
+    if (compliance === "all") return true;
+    const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
+    const count = frameworks.filter((k) => flags[k]).length;
+    const max = frameworks.length;
+    if (compliance === "compliant") return count >= max;
+    if (compliance === "partial") return count > 0 && count < max;
+    if (compliance === "none") return count === 0;
+    // An unknown filter from a hand-edited link filters nothing.
+    return true;
+  });
 }
