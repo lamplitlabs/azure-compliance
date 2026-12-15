@@ -246,3 +246,197 @@ func RefreshLastCheck(path, lastCheck string) error {
 	}
 	return nil
 }
+
+// MaxClearedFlagRatio is the share of a cloud's previously published true
+// flags that one sync may clear before CheckMassClear refuses it. Microsoft
+// rarely withdraws a framework from more than a few services in one edition
+// of the compliance document, while a bad parse clears whole rows: the
+// 2026-12-14 sync re-parsed an unchanged edition and cleared 391 of 1517
+// Azure Government flags (26%) and 99 of 2940 Azure flags. 10% sits well
+// above an honest edition's churn and well below such a parse failure.
+const MaxClearedFlagRatio = 0.10
+
+// maxClearExamples caps how many example services a refusal names.
+const maxClearExamples = 10
+
+// CloudClears counts, for one cloud, the flags that were true in the
+// previous report and are false in the new one.
+type CloudClears struct {
+	// PreviousTrue is the number of true flags in the previous report, over
+	// all its services.
+	PreviousTrue int
+	// Cleared is the number of flags true before and false now, over the
+	// services present in both reports.
+	Cleared int
+}
+
+// Ratio is Cleared over PreviousTrue (0 when nothing was true before).
+func (c CloudClears) Ratio() float64 {
+	if c.PreviousTrue == 0 {
+		return 0
+	}
+	return float64(c.Cleared) / float64(c.PreviousTrue)
+}
+
+// exceeds reports whether the clears pass MaxClearedFlagRatio.
+func (c CloudClears) exceeds() bool {
+	return float64(c.Cleared) > MaxClearedFlagRatio*float64(c.PreviousTrue)
+}
+
+// ServiceClears names one service that lost flags, with how many per cloud.
+type ServiceClears struct {
+	ServiceName     string
+	Azure           int
+	AzureGovernment int
+}
+
+// ClearSummary is the result of CompareFlags.
+type ClearSummary struct {
+	Azure           CloudClears
+	AzureGovernment CloudClears
+	// Services lists every service that lost at least one flag, most
+	// cleared flags first.
+	Services []ServiceClears
+	// Added and Removed count services present only in the new or only in
+	// the previous report; their flags are not counted as cleared.
+	Added   int
+	Removed int
+}
+
+// countTrue returns the number of true flags in f.
+func countTrue(f ComplianceFrameworks) int {
+	n := 0
+	v := reflect.ValueOf(f)
+	for i := 0; i < v.NumField(); i++ {
+		if v.Field(i).Bool() {
+			n++
+		}
+	}
+	return n
+}
+
+// countCleared returns the number of flags true in before and false in after.
+func countCleared(before, after ComplianceFrameworks) int {
+	n := 0
+	bv := reflect.ValueOf(before)
+	av := reflect.ValueOf(after)
+	for i := 0; i < bv.NumField(); i++ {
+		if bv.Field(i).Bool() && !av.Field(i).Bool() {
+			n++
+		}
+	}
+	return n
+}
+
+// CompareFlags compares a previously published report with a newly built
+// one, matching services by dedupKey, and counts per cloud the flags that
+// were true before and are false now over the services present in both.
+// Services only in one report are counted as added or removed, never as
+// clears.
+func CompareFlags(prev, next *AzureComplianceReport) ClearSummary {
+	var s ClearSummary
+	nextByKey := make(map[string]ServiceEntry, len(next.Services))
+	for _, svc := range next.Services {
+		nextByKey[dedupKey(svc.ServiceName)] = svc
+	}
+	prevKeys := make(map[string]bool, len(prev.Services))
+	for _, old := range prev.Services {
+		s.Azure.PreviousTrue += countTrue(old.Azure)
+		s.AzureGovernment.PreviousTrue += countTrue(old.AzureGovernment)
+		key := dedupKey(old.ServiceName)
+		if prevKeys[key] {
+			continue // a duplicate row in the previous file; compare it once
+		}
+		prevKeys[key] = true
+		cur, ok := nextByKey[key]
+		if !ok {
+			s.Removed++
+			continue
+		}
+		sc := ServiceClears{
+			ServiceName:     old.ServiceName,
+			Azure:           countCleared(old.Azure, cur.Azure),
+			AzureGovernment: countCleared(old.AzureGovernment, cur.AzureGovernment),
+		}
+		s.Azure.Cleared += sc.Azure
+		s.AzureGovernment.Cleared += sc.AzureGovernment
+		if sc.Azure+sc.AzureGovernment > 0 {
+			s.Services = append(s.Services, sc)
+		}
+	}
+	for key := range nextByKey {
+		if !prevKeys[key] {
+			s.Added++
+		}
+	}
+	sort.SliceStable(s.Services, func(i, j int) bool {
+		a, b := s.Services[i], s.Services[j]
+		if a.Azure+a.AzureGovernment != b.Azure+b.AzureGovernment {
+			return a.Azure+a.AzureGovernment > b.Azure+b.AzureGovernment
+		}
+		return strings.ToLower(a.ServiceName) < strings.ToLower(b.ServiceName)
+	})
+	return s
+}
+
+// String describes the summary in one line for the sync log.
+func (s ClearSummary) String() string {
+	return fmt.Sprintf("cleared %d of %d Azure flags (%.1f%%) and %d of %d Azure Government flags (%.1f%%); %d services added, %d removed",
+		s.Azure.Cleared, s.Azure.PreviousTrue, 100*s.Azure.Ratio(),
+		s.AzureGovernment.Cleared, s.AzureGovernment.PreviousTrue, 100*s.AzureGovernment.Ratio(),
+		s.Added, s.Removed)
+}
+
+// Check applies the refusal rule: it returns an error naming the counts and
+// up to 10 example services when the cleared flags exceed
+// MaxClearedFlagRatio of the previous true flags in either cloud, and nil
+// otherwise.
+func (s ClearSummary) Check() error {
+	var clouds []string
+	if s.Azure.exceeds() {
+		clouds = append(clouds, "Azure")
+	}
+	if s.AzureGovernment.exceeds() {
+		clouds = append(clouds, "Azure Government")
+	}
+	if len(clouds) == 0 {
+		return nil
+	}
+	examples := make([]string, 0, maxClearExamples)
+	for i, sc := range s.Services {
+		if i == maxClearExamples {
+			break
+		}
+		examples = append(examples, fmt.Sprintf("%s (Azure -%d, Azure Government -%d)", sc.ServiceName, sc.Azure, sc.AzureGovernment))
+	}
+	more := ""
+	if n := len(s.Services) - len(examples); n > 0 {
+		more = fmt.Sprintf(" and %d more", n)
+	}
+	return fmt.Errorf("refusing to publish: the new report clears more than %.0f%% of the published %s flags (%s); services losing the most flags: %s%s",
+		100*MaxClearedFlagRatio, strings.Join(clouds, " and "), s, strings.Join(examples, "; "), more)
+}
+
+// CheckMassClear compares prev with next (see CompareFlags) and applies the
+// refusal rule (see ClearSummary.Check). A nil prev, as on a first sync,
+// passes.
+func CheckMassClear(prev, next *AzureComplianceReport) (ClearSummary, error) {
+	if prev == nil {
+		return ClearSummary{}, nil
+	}
+	s := CompareFlags(prev, next)
+	return s, s.Check()
+}
+
+// LoadPublished reads a published report from path.
+func LoadPublished(path string) (*AzureComplianceReport, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", path, err)
+	}
+	var published AzureComplianceReport
+	if err := json.Unmarshal(data, &published); err != nil {
+		return nil, fmt.Errorf("parse %s: %w", path, err)
+	}
+	return &published, nil
+}
