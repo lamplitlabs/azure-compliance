@@ -362,3 +362,17 @@ HEAD` before this fixture read 0.9274 weighted, the same as sitting 8:
 held-out 6 of 6 at 1.0. `hive evolve measure --ref HEAD --fixture
 behaviour-fully-compliant-matches-source` read 0.2688 in the isolated
 clone, held-out 6 of 6.
+
+At 100af77 (RSI sitting 10, 2026-12-15) a full `hive evolve measure --ref
+HEAD` read 0.8341 weighted, down from 0.9274: the automated sync of
+2026-12-14 (9b1cf5e) re-parsed the same PDF edition (whenLastModified
+2026-12-07T18:35:39Z) and its model answer cleared 391 Azure Government and
+99 Azure cells and set 52 others. `behaviour-gov-cells-match-source` fell to
+0.0583 (raw 404), `behaviour-azure-cells-match-source` to 0.2066 (raw 96) and
+`behaviour-fully-compliant-matches-source` to 0.3968 (raw 38); every other
+fixture and held-out 6 of 6 stayed where they were. The sitting put back the
+flags of the 204 services the earlier data held and kept the three services
+the sync added (Azure App Testing, Azure Enclave, Azure Managed Redis); on
+that tree (`hive evolve measure --tree <clone> --fixture ...` for the three)
+the three fixtures read 1.0 (raw 0), held-out 6 of 6. A guard in the sync against
+such a mass clear is queued as job-20261215T064859Z-578696.
