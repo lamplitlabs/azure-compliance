@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log"
 	"os"
 	"path/filepath"
@@ -79,23 +81,29 @@ func main() {
 	complianceReport := report.Build(inputFile, checkTime, checkTime)
 	log.Printf("[Report] Built report with %d normalized services.", len(complianceReport.Services))
 
-	// Step 5: Serialize to JSON
+	// Step 5: Refuse a build that clears a large share of the published flags.
+	// A bad parse once cleared hundreds of checkmarks of an unchanged source
+	// edition (the 2026-12-14 sync); stopping here writes nothing, leaves the
+	// gist alone and keeps the saved state, so the next run parses again.
+	outputPath := filepath.Join(outputDir, "azure-compliance.json")
+	guardMassClear(outputPath, complianceReport)
+
+	// Step 6: Serialize to JSON
 	jsonData, err := json.MarshalIndent(complianceReport, "", "  ")
 	if err != nil {
 		log.Fatalf("[Report] Failed to serialize report: %v", err)
 	}
 
-	// Step 6: Write JSON to data/ directory (for GitHub Pages)
+	// Step 7: Write JSON to data/ directory (for GitHub Pages)
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
 		log.Fatalf("[Output] Failed to create output directory: %v", err)
 	}
-	outputPath := filepath.Join(outputDir, "azure-compliance.json")
 	if err := os.WriteFile(outputPath, jsonData, 0o644); err != nil {
 		log.Fatalf("[Output] Failed to write %s: %v", outputPath, err)
 	}
 	log.Printf("[Output] Wrote %s (%d bytes)", outputPath, len(jsonData))
 
-	// Step 7: Update GitHub Gist (backward compatibility)
+	// Step 8: Update GitHub Gist (backward compatibility)
 	syncDate := time.Now().UTC().Format("2006-01-02 15:04:05 UTC")
 	description := fmt.Sprintf(
 		"Azure Services Compliance Coverage Matrix | Based on Microsoft's official compliance offerings report from the Service Trust Portal | Last synced: %s",
@@ -107,13 +115,46 @@ func main() {
 		log.Printf("[Gist] Updated gist %s", gistID)
 	}
 
-	// Step 8: Save run state
+	// Step 9: Save run state
 	state.Save(state.RunState{
 		LastCheck:             checkTime,
 		LastSync:              checkTime,
 		LastComplianceVersion: result.WhenLastModified,
 	})
 	log.Println("[Compliance] Sync completed successfully.")
+}
+
+// allowMassClearEnv names the environment variable that, set to 1, lets a
+// sync publish a report that clears more flags than
+// report.MaxClearedFlagRatio allows: for a real source change, such as
+// Microsoft withdrawing a framework from many services in one edition.
+const allowMassClearEnv = "SYNC_ALLOW_MASS_CLEAR"
+
+// guardMassClear compares the report published at path with next and exits
+// non-zero when next clears too many of its flags, unless allowMassClearEnv
+// is set to 1. A missing or unreadable published report does not block the
+// sync (a first sync has none).
+func guardMassClear(path string, next *report.AzureComplianceReport) {
+	prev, err := report.LoadPublished(path)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			log.Printf("[Guard] No published report at %s; skipping the cleared-flag check (first sync).", path)
+		} else {
+			log.Printf("[Guard] WARNING: Cannot read the published report, skipping the cleared-flag check: %v", err)
+		}
+		return
+	}
+	summary, err := report.CheckMassClear(prev, next)
+	log.Printf("[Guard] Compared with %s: %s", path, summary)
+	if err == nil {
+		return
+	}
+	if os.Getenv(allowMassClearEnv) == "1" {
+		log.Printf("[Guard] !!! WARNING: %s=1 overrides the cleared-flag check. Publishing anyway: %v", allowMassClearEnv, err)
+		log.Printf("[Guard] !!! WARNING: Check the published matrix against the Service Trust Portal document before relying on it.")
+		return
+	}
+	log.Fatalf("[Guard] %v. Nothing was written, the gist was not updated and the run state was not saved, so the next run retries. If the source really withdrew these flags, rerun with %s=1.", err, allowMassClearEnv)
 }
 
 func mustEnv(key string) string {
