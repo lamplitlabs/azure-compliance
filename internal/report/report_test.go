@@ -270,6 +270,10 @@ func TestBuildClearsGovFlagsOutsideSourceColumns(t *testing.T) {
 		PciDss: true, AustraliaIrap: true, GermanyC5: true, SingaporeMtcsLevel3: true,
 		SpainEnsHigh: true,
 	}
+	// Appendix A (Azure Services in Audit Scope) has a column for every
+	// framework but Australia IRAP.
+	azureColumns := all
+	azureColumns.AustraliaIrap = false
 	tests := []struct {
 		name    string
 		entries []ServiceEntry
@@ -292,9 +296,9 @@ func TestBuildClearsGovFlagsOutsideSourceColumns(t *testing.T) {
 			wantGov: ComplianceFrameworks{},
 		},
 		{
-			name:    "every flag set keeps only the 11 government columns and all of azure",
+			name:    "every flag set keeps only the 11 government columns and all of azure but irap",
 			entries: []ServiceEntry{{ServiceName: "Azure Virtual Network Manager", Azure: all, AzureGovernment: all}},
-			wantAz:  all,
+			wantAz:  azureColumns,
 			wantGov: govColumns,
 		},
 		{
@@ -336,5 +340,68 @@ func TestGovUnauditedFrameworksNameRealFields(t *testing.T) {
 	}
 	if len(govUnauditedFrameworks)+11 != ft.NumField() {
 		t.Errorf("govUnauditedFrameworks has %d entries; with the 11 Government columns that should make %d frameworks", len(govUnauditedFrameworks), ft.NumField())
+	}
+}
+
+func TestBuildClearsAzureFlagsOutsideSourceColumns(t *testing.T) {
+	tests := []struct {
+		name    string
+		entries []ServiceEntry
+		wantAz  ComplianceFrameworks
+		wantGov ComplianceFrameworks
+	}{
+		{
+			name:    "australiaIrap in azure is cleared",
+			entries: []ServiceEntry{{ServiceName: "Azure Key Vault", Azure: ComplianceFrameworks{Soc1_2_3: true, AustraliaIrap: true}}},
+			wantAz:  ComplianceFrameworks{Soc1_2_3: true},
+		},
+		{
+			name:    "a service with only irap in azure ends with no azure flag",
+			entries: []ServiceEntry{{ServiceName: "Azure Bastion", Azure: ComplianceFrameworks{AustraliaIrap: true}, AzureGovernment: ComplianceFrameworks{PciDss: true}}},
+			wantGov: ComplianceFrameworks{PciDss: true},
+		},
+		{
+			name:    "other azure frameworks the gov table lacks are kept",
+			entries: []ServiceEntry{{ServiceName: "Azure Monitor", Azure: ComplianceFrameworks{KIsms: true, Pci3ds: true, GsmaSasSm: true, SingaporeMtcsLevel3: true, SpainEnsHigh: true}}},
+			wantAz:  ComplianceFrameworks{KIsms: true, Pci3ds: true, GsmaSasSm: true, SingaporeMtcsLevel3: true, SpainEnsHigh: true},
+		},
+		{
+			name: "irap merged in from a duplicate row is cleared too",
+			entries: []ServiceEntry{
+				{ServiceName: "Azure Firewall", Azure: ComplianceFrameworks{HipaaBaa: true}},
+				{ServiceName: "azure firewall", Azure: ComplianceFrameworks{AustraliaIrap: true}},
+			},
+			wantAz: ComplianceFrameworks{HipaaBaa: true},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := Build(&ComplianceInput{Entries: tt.entries}, "", "").Services
+			if len(got) != 1 {
+				t.Fatalf("got %d services, want 1: %+v", len(got), got)
+			}
+			if got[0].Azure != tt.wantAz {
+				t.Errorf("azure = %+v, want %+v", got[0].Azure, tt.wantAz)
+			}
+			if got[0].AzureGovernment != tt.wantGov {
+				t.Errorf("azureGovernment = %+v, want %+v", got[0].AzureGovernment, tt.wantGov)
+			}
+		})
+	}
+}
+
+func TestAzureUnauditedFrameworksNameRealFields(t *testing.T) {
+	keys := map[string]bool{}
+	ft := reflect.TypeOf(ComplianceFrameworks{})
+	for i := 0; i < ft.NumField(); i++ {
+		keys[ft.Field(i).Tag.Get("json")] = true
+	}
+	for _, k := range azureUnauditedFrameworks {
+		if !keys[k] {
+			t.Errorf("azureUnauditedFrameworks names %q, which is no ComplianceFrameworks field", k)
+		}
+	}
+	if len(azureUnauditedFrameworks)+16 != ft.NumField() {
+		t.Errorf("azureUnauditedFrameworks has %d entries; with the 16 Azure columns that should make %d frameworks", len(azureUnauditedFrameworks), ft.NumField())
 	}
 }

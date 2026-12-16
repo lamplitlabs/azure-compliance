@@ -101,19 +101,40 @@ var govUnauditedFrameworks = []string{
 	"spainEnsHigh",
 }
 
+// azureUnauditedFrameworks lists, by JSON key, the frameworks that Appendix A
+// ("Azure Services in Audit Scope") of the Service Trust Portal compliance
+// document has no column for. The November 2026 edition dropped the
+// Australia IRAP column, so an Azure IRAP flag can only come from an older
+// edition and Build clears it. The key stays in the schema.
+var azureUnauditedFrameworks = []string{
+	"australiaIrap",
+}
+
 // clearGovUnaudited sets every framework in govUnauditedFrameworks to false
 // in svc's Azure Government flags, logging each flag it clears.
 func clearGovUnaudited(svc *ServiceEntry) {
-	gv := reflect.ValueOf(&svc.AzureGovernment).Elem()
-	gt := gv.Type()
-	for _, key := range govUnauditedFrameworks {
-		for i := 0; i < gt.NumField(); i++ {
-			if gt.Field(i).Tag.Get("json") != key {
+	clearUnaudited(svc.ServiceName, "Azure Government", "Government table", &svc.AzureGovernment, govUnauditedFrameworks)
+}
+
+// clearAzureUnaudited sets every framework in azureUnauditedFrameworks to
+// false in svc's Azure flags, logging each flag it clears.
+func clearAzureUnaudited(svc *ServiceEntry) {
+	clearUnaudited(svc.ServiceName, "Azure", "Azure table", &svc.Azure, azureUnauditedFrameworks)
+}
+
+// clearUnaudited sets each framework named in keys to false in fw, logging
+// every flag it clears under the given cloud and source table names.
+func clearUnaudited(serviceName, cloud, table string, fw *ComplianceFrameworks, keys []string) {
+	v := reflect.ValueOf(fw).Elem()
+	t := v.Type()
+	for _, key := range keys {
+		for i := 0; i < t.NumField(); i++ {
+			if t.Field(i).Tag.Get("json") != key {
 				continue
 			}
-			if gv.Field(i).Bool() {
-				log.Printf("[COMPLIANCE WARNING] Service '%s' had Azure Government '%s', which the source's Government table has no column for. Cleared it.", svc.ServiceName, key)
-				gv.Field(i).SetBool(false)
+			if v.Field(i).Bool() {
+				log.Printf("[COMPLIANCE WARNING] Service '%s' had %s '%s', which the source's %s has no column for. Cleared it.", serviceName, cloud, key, table)
+				v.Field(i).SetBool(false)
 			}
 		}
 	}
@@ -124,7 +145,9 @@ func clearGovUnaudited(svc *ServiceEntry) {
 // each framework flag in each cloud covered when either entry covers it, so a
 // service the source lists once per cloud publishes as one row carrying both.
 // Azure Government flags for frameworks the source's Government table has no
-// column for (govUnauditedFrameworks) are cleared.
+// column for (govUnauditedFrameworks) are cleared, and so are Azure flags for
+// frameworks the source's Azure table has no column for
+// (azureUnauditedFrameworks).
 func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceReport {
 	serviceMap := make(map[string]ServiceEntry)
 	orderMap := make(map[string]int)
@@ -148,6 +171,7 @@ func Build(input *ComplianceInput, lastCheck, lastSync string) *AzureComplianceR
 	services := make([]ServiceEntry, 0, len(serviceMap))
 	for _, svc := range serviceMap {
 		clearGovUnaudited(&svc)
+		clearAzureUnaudited(&svc)
 		services = append(services, svc)
 	}
 	sort.Slice(services, func(i, j int) bool {
