@@ -427,3 +427,52 @@ to 0.8904. `starter-tier2-proposes-first` read 0.0000 as before, every other
 public fixture 1.0, held-out 6 of 6 at 1.0. The measure does not write the
 baseline cache, so `hive evolve status` still lists the new fixture as
 uncached until the daemon's next baseline.
+
+## behaviour-search-finds-service-by-common-name
+
+Added in RSI sitting 12 (2026-12-17) at 1ef426d.
+
+- Measures: whether the matrix search finds a service when a person types a
+  common or former name for it. The sync already knows these names: the alias
+  table in `internal/normalizer/normalizer.go` maps "keyvault", "vnet",
+  "vms", "aad", "cognitive search", "aci", "arc enabled kubernetes" and others
+  to the service they mean. The site does not use that table; its search
+  (`filterServices` in `web/src/lib/frameworks.ts`) is a plain substring of
+  the published name. The scorer holds 62 query=service pairs: every alias of
+  the normalizer whose target is a row of `data/azure-compliance.json` (the
+  typo alias "fee and premium" left out), plus "vm", "azure ad" and "azure
+  active directory". For each it loads `filterServices` and
+  `visibleFrameworks` through `web/scripts/register-ts-test-hooks.mjs` with
+  mise node@22.18.0 (no `node_modules` needed), searches the Azure view with
+  the query, and counts a miss when the intended row is not listed, when the
+  search lists more than 25 rows (a fix that matches everything does not
+  count), or when the intended row is no longer published. Unreadable data or
+  a `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 5.
+- Baseline: 0.2500, raw 15: "file storage", "keyvault", "cosmosdb", "vnet",
+  "vm", "vms", "azure active directory", "azure ad", "aad", "cognitive
+  search", "azure cognitive search", "azure search", "aci", "azure arc enabled
+  kubernetes" and "arc enabled kubernetes" list nothing or the wrong rows
+  ("vm" lists the three VMware rows; "azure ad" lists Azure Advisor).
+- Why: every behaviour fixture before it read 1.0 at 1ef426d (full measure
+  0.9521, only `behaviour-sync-tested-statements` 0.8989 and the starter
+  `starter-tier2-proposes-first` 0.0 below), so none put pressure on what a
+  person does first on the site: look up the service they use.
+- Range: HEAD raw 15 (0.2500); the same tree with a search that folds
+  punctuation and spaces and knows 11 aliases raw 0 (1.0000); search ignored
+  raw 62; broken JSON or a syntax error in `frameworks.ts` raw 100. Checked
+  under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin` in a
+  `git archive` copy of `data/` and `web/`.
+- Limit: the pairs are fixed in the scorer. A sync that renames or drops one
+  of the 62 target rows counts it as a miss; then disable the fixture and add
+  it again under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-finds-service-by-common-name'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
+
+At 1ef426d (RSI sitting 12, 2026-12-17) a full `hive evolve measure --ref
+HEAD` read 0.9521 weighted before this fixture: the IRAP fix of ae5052f
+brought `behaviour-azure-flags-outside-source-columns` from 0.1923 to 1.0,
+`behaviour-sync-tested-statements` read 0.8989, `starter-tier2-proposes-first`
+0.0, every other public fixture 1.0 and held-out 6 of 6 at 1.0.
