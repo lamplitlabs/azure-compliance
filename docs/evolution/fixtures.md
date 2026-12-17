@@ -376,3 +376,54 @@ the sync added (Azure App Testing, Azure Enclave, Azure Managed Redis); on
 that tree (`hive evolve measure --tree <clone> --fixture ...` for the three)
 the three fixtures read 1.0 (raw 0), held-out 6 of 6. A guard in the sync against
 such a mass clear is queued as job-20261215T064859Z-578696.
+
+## behaviour-azure-flags-outside-source-columns
+
+Added in RSI sitting 11 (2026-12-16) at ea16c01.
+
+- Measures: Azure (commercial) coverage that the published matrix claims for
+  a framework the source does not audit in that cloud. It is the commercial
+  twin of `behaviour-gov-flags-outside-source-columns`. Appendix A of the
+  November 2026 "Azure - Compliance Offerings" PDF has no Australia IRAP
+  column, and the site already hides that column in the Azure view
+  (`AZURE_AUDITED_FRAMEWORKS` in `web/src/lib/constants.ts`), but
+  `data/azure-compliance.json`, which the site serves as its public JSON
+  API, still sets `azure.australiaIrap` true for 42 services. Someone who
+  reads the JSON gets IRAP coverage the current source does not state. The
+  scorer reads the data file and counts every `azure` flag set to true for a
+  framework outside the 16 Appendix A columns the site publishes. Unreadable
+  data counts as 100. It needs only `python3` from the system.
+- Direction: lower is better, scale 10.
+- Baseline: 0.1923, raw 42, all `australiaIrap` (Azure Multi-Factor
+  Authentication, Azure Storage, Azure Virtual Machines, the Microsoft
+  Foundry rows and 30 others). The flags came from older editions that did
+  have the column; every sync since 2026-11-16 has kept them at 42 except the
+  2026-12-14 sync, which cleared them with 99 other cells and was put back
+  in 7c8c9f3. `behaviour-azure-cells-match-source` leaves IRAP unscored, so
+  until now no fixture moved when these flags went.
+- Why: the voted card 20261212T091624Z-azure-compliance-lead-rsi-2 (drop the
+  42 flags) cannot run as an experiment because the constitution closes
+  `data/` to experiments, so nothing measured it. This fixture measures it,
+  and a worker job can make the change.
+- Range: HEAD raw 42 (0.1923); the same data with `azure.australiaIrap`
+  false everywhere raw 0 (1.0000); broken JSON raw 100 (0.0909). Checked
+  under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`. No service
+  would be left without any framework if the flags were cleared.
+- Limit: the 16 columns are fixed in the scorer. If Microsoft adds an IRAP
+  column back to Appendix A, this fixture must be disabled and added again
+  under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-azure-flags-outside-source-columns'"`) and names each row
+  and framework on stderr.
+
+At ea16c01 (RSI sitting 11, 2026-12-16) a full `hive evolve measure --ref
+HEAD` read 0.9166 weighted with this fixture at 0.1923 (raw 42). The data
+restore of 7c8c9f3 brought `behaviour-gov-cells-match-source`,
+`behaviour-azure-cells-match-source` and
+`behaviour-fully-compliant-matches-source` back to 1.0, and the sync guard of
+a245f1c and its tests raised `behaviour-sync-tested-statements` from 0.6882
+to 0.8904. `starter-tier2-proposes-first` read 0.0000 as before, every other
+public fixture 1.0, held-out 6 of 6 at 1.0. The measure does not write the
+baseline cache, so `hive evolve status` still lists the new fixture as
+uncached until the daemon's next baseline.
