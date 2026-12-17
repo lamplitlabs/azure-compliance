@@ -64,8 +64,68 @@ export function visibleFrameworks(
 }
 
 /**
- * The services the matrix lists, counts and exports: those whose name holds
- * the search text (any case), and, for a compliance filter other than "all",
+ * Folds a search text or a service name for matching: lower case, with
+ * everything but letters and digits removed, so "Key Vault", "keyvault" and
+ * "key-vault" all read "keyvault".
+ */
+export function foldSearchText(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/**
+ * Common and former names people search by that are not part of the
+ * published service name, each mapped to the part of the name it means.
+ * A key is matched folded (see foldSearchText); its target is matched as
+ * whole words of the name (case and punctuation aside), so "vm" finds
+ * "Virtual Machines" but not "Virtual Machine Scale Sets". Kept small and in
+ * step with the alias table of internal/normalizer/normalizer.go.
+ */
+export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
+  "file storage": "Azure Files",
+  vnet: "Virtual Network",
+  vm: "Virtual Machines",
+  vms: "Virtual Machines",
+  aad: "Entra ID",
+  "azure ad": "Entra ID",
+  "azure active directory": "Entra ID",
+  "cognitive search": "AI Search",
+  "azure cognitive search": "AI Search",
+  "azure search": "AI Search",
+  aci: "Container Instances",
+};
+
+/** Lower case with every run of non-letters/digits as one space, padded. */
+function searchWords(text: string): string {
+  return ` ${text.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()} `;
+}
+
+const FOLDED_ALIASES: ReadonlyMap<string, string> = new Map(
+  Object.entries(SEARCH_ALIASES).map(([alias, target]) => [
+    foldSearchText(alias),
+    searchWords(target),
+  ])
+);
+
+/**
+ * Whether a service name answers a search text: the text (any case) is part
+ * of the name, or the folded text is part of the folded name, or the folded
+ * text is a known alias whose target words are in the name.
+ */
+export function matchesSearch(serviceName: string, search: string): boolean {
+  const needle = search.toLowerCase();
+  if (!needle) return true;
+  const name = serviceName.toLowerCase();
+  if (name.includes(needle)) return true;
+  const folded = foldSearchText(search);
+  if (!folded) return false;
+  if (foldSearchText(serviceName).includes(folded)) return true;
+  const target = FOLDED_ALIASES.get(folded);
+  return target !== undefined && searchWords(serviceName).includes(target);
+}
+
+/**
+ * The services the matrix lists, counts and exports: those whose name answers
+ * the search text (see matchesSearch), and, for a compliance filter other than "all",
  * whose count of covered frameworks among the visible ones in this cloud is
  * all of them ("compliant"), some but not all ("partial") or none ("none").
  */
@@ -76,9 +136,8 @@ export function filterServices(
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
-  const needle = search.toLowerCase();
   return services.filter((svc) => {
-    if (needle && !svc.serviceName.toLowerCase().includes(needle)) return false;
+    if (!matchesSearch(svc.serviceName, search)) return false;
     if (compliance === "all") return true;
     const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
     const count = frameworks.filter((k) => flags[k]).length;
