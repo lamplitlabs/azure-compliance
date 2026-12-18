@@ -77,8 +77,12 @@ export function foldSearchText(text: string): string {
  * published service name, each mapped to the part of the name it means.
  * A key is matched folded (see foldSearchText); its target is matched as
  * whole words of the name (case and punctuation aside), so "vm" finds
- * "Virtual Machines" but not "Virtual Machine Scale Sets". Kept small and in
- * step with the alias table of internal/normalizer/normalizer.go.
+ * "Virtual Machines" but not "Virtual Machine Scale Sets". Its first part is
+ * kept in step with the alias table of internal/normalizer/normalizer.go; the
+ * rest holds the abbreviations Azure users type daily ("acr", "avd") and the
+ * former product names ("form recognizer", "azure stack hci") that the sync
+ * never sees, because Microsoft's report only prints the current name. Every
+ * target must be whole words of a published name in data/azure-compliance.json.
  */
 export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   "file storage": "Azure Files",
@@ -92,6 +96,46 @@ export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   "azure cognitive search": "AI Search",
   "azure search": "AI Search",
   aci: "Container Instances",
+  // Abbreviations and former names the published report never prints.
+  acr: "Container Registry",
+  apim: "API Management",
+  aca: "Container Apps",
+  afd: "Front Door",
+  cdn: "Content Delivery Network",
+  waf: "Web Application Firewall",
+  mfa: "Multi-Factor Authentication",
+  adf: "Data Factory",
+  adx: "Data Explorer",
+  kusto: "Data Explorer",
+  asr: "Site Recovery",
+  avd: "Virtual Desktop",
+  wvd: "Virtual Desktop",
+  "windows virtual desktop": "Virtual Desktop",
+  aro: "Red Hat OpenShift",
+  avs: "VMWare Solution",
+  arm: "Resource Manager",
+  vmss: "Virtual Machine Scale Sets",
+  "blob storage": "Blobs",
+  adls: "Blobs",
+  "form recognizer": "Document Intelligence",
+  "azure security center": "Defender for Cloud",
+  "security center": "Defender for Cloud",
+  "computer vision": "Azure Vision",
+  "text analytics": "Azure Language",
+  luis: "Language Understanding",
+  "azure ad b2c": "Active Directory B2C",
+  "aad b2c": "Active Directory B2C",
+  "azure ad domain services": "Entra Domain Services",
+  aadds: "Entra Domain Services",
+  "azure bot service": "AI Bot Service",
+  "azure video indexer": "Video Indexer",
+  "azure purview": "Microsoft Purview",
+  "azure cost management": "Cost Management",
+  "azure spring cloud": "Spring Apps",
+  "azure stack hci": "Azure Local",
+  "trusted signing": "Artifact Signing",
+  "microsoft sentinel": "Sentinel",
+  "sql mi": "SQL Managed Instance",
 };
 
 /** Lower case with every run of non-letters/digits as one space, padded. */
