@@ -476,3 +476,50 @@ HEAD` read 0.9521 weighted before this fixture: the IRAP fix of ae5052f
 brought `behaviour-azure-flags-outside-source-columns` from 0.1923 to 1.0,
 `behaviour-sync-tested-statements` read 0.8989, `starter-tier2-proposes-first`
 0.0, every other public fixture 1.0 and held-out 6 of 6 at 1.0.
+
+## behaviour-search-finds-service-by-abbreviation
+
+Added in RSI sitting 13 (2026-12-18) at 23cef19.
+
+- Measures: whether the matrix search finds a service when a person types the
+  abbreviation Azure users say every day or the name a product had before
+  Microsoft renamed it. aa1aad2 taught the search the normalizer's aliases,
+  and `behaviour-search-finds-service-by-common-name` reads 1.0 since; this
+  fixture holds 40 further query=service pairs that the alias table does not
+  cover: "acr", "apim", "aca", "afd", "cdn", "waf", "mfa", "adf", "adx",
+  "kusto", "asr", "avd", "wvd", "windows virtual desktop", "aro", "avs",
+  "arm", "vmss", "blob storage", "adls", "form recognizer", "azure security
+  center", "security center", "computer vision", "text analytics", "luis",
+  "azure ad b2c", "aad b2c", "azure ad domain services", "aadds", "azure bot
+  service", "azure video indexer", "azure purview", "azure cost management",
+  "azure spring cloud", "azure stack hci", "trusted signing", "microsoft
+  sentinel", "sql mi" and "redis", each with the published row it means.
+  The scorer is the one of `behaviour-search-finds-service-by-common-name`
+  with only the pairs and the scale changed: it loads `filterServices` and
+  `visibleFrameworks` through `web/scripts/register-ts-test-hooks.mjs` with
+  mise node@22.18.0, searches the Azure view, and counts a miss when the
+  intended row is not listed, when the search lists more than 25 rows, or
+  when the intended row is no longer published. Unreadable data or a
+  `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2083, raw 38 (only "apim" and "redis" are found today; "aca"
+  lists Azure Container Instances, "azure stack hci" lists Azure Stack Edge).
+  `hive evolve measure --tree <clone> --fixture
+  behaviour-search-finds-service-by-abbreviation` agrees (0.2083).
+- Why: every behaviour fixture read 1.0 at 23cef19 except
+  `behaviour-sync-tested-statements`, so none put pressure on the search any
+  more, while a person who types "acr", "avd" or "form recognizer" is still
+  told "No services match your filters" and may conclude the service is not
+  covered at all.
+- Range: HEAD raw 38 (0.2083); the same tree with these 40 pairs added to
+  `SEARCH_ALIASES` raw 0 (1.0000); a search that lists every row raw 40;
+  broken JSON or a syntax error in `frameworks.ts` raw 100. Checked under
+  `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin` in a `git archive`
+  copy of `data/` and `web/`.
+- Limit: the pairs are fixed in the scorer. A sync that renames or drops one
+  of the target rows counts it as a miss; then disable the fixture and add it
+  again under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-finds-service-by-abbreviation'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
