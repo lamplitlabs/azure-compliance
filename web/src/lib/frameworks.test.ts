@@ -151,7 +151,14 @@ test("a search matches the name with case, spaces and punctuation folded", () =>
   ]);
 });
 
-test("every search alias finds the service it means", () => {
+function publishedNames(): string[] {
+  const report = JSON.parse(
+    readFileSync(new URL("../../../data/azure-compliance.json", import.meta.url), "utf8")
+  ) as { services: ServiceEntry[] };
+  return report.services.map((s) => s.serviceName);
+}
+
+test("every search alias finds the published service it means", () => {
   const expected: Record<string, string> = {
     "file storage": "Azure Files",
     vnet: "Azure Virtual Network",
@@ -164,14 +171,78 @@ test("every search alias finds the service it means", () => {
     "azure cognitive search": "Azure AI Search",
     "azure search": "Azure AI Search",
     aci: "Azure Container Instances",
+    acr: "Azure Container Registry",
+    apim: "Azure API Management",
+    aca: "Azure Container Apps",
+    afd: "Azure Front Door",
+    cdn: "Azure Content Delivery Network",
+    waf: "Azure Web Application Firewall",
+    mfa: "Azure Multi-Factor Authentication",
+    adf: "Azure Data Factory",
+    adx: "Azure Data Explorer",
+    kusto: "Azure Data Explorer",
+    asr: "Azure Site Recovery",
+    avd: "Azure Virtual Desktop",
+    wvd: "Azure Virtual Desktop",
+    "windows virtual desktop": "Azure Virtual Desktop",
+    aro: "Azure Red Hat OpenShift",
+    avs: "Azure VMWare Solution",
+    arm: "Azure Resource Manager",
+    vmss: "Azure Virtual Machine Scale Sets",
+    "blob storage": "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)",
+    adls: "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)",
+    "form recognizer": "Microsoft Foundry: Azure Document Intelligence",
+    "azure security center": "Microsoft Defender for Cloud",
+    "security center": "Microsoft Defender for Cloud",
+    "computer vision": "Microsoft Foundry: Azure Vision",
+    "text analytics": "Microsoft Foundry: Azure Language",
+    luis: "Microsoft Foundry: Azure AI Language Understanding",
+    "azure ad b2c": "Azure Active Directory B2C",
+    "aad b2c": "Azure Active Directory B2C",
+    "azure ad domain services": "Microsoft Entra Domain Services",
+    aadds: "Microsoft Entra Domain Services",
+    "azure bot service": "Azure AI Bot Service",
+    "azure video indexer": "Azure AI Foundry: Video Indexer",
+    "azure purview": "Microsoft Purview (Governance)",
+    "azure cost management": "Microsoft Cost Management",
+    "azure spring cloud": "Azure Spring Apps",
+    "azure stack hci": "Azure Local",
+    "trusted signing": "Azure Artifact Signing",
+    "microsoft sentinel": "Azure Sentinel",
+    "sql mi": "Azure SQL Managed Instance",
   };
   assert.deepEqual(Object.keys(SEARCH_ALIASES).sort(), Object.keys(expected).sort());
+  const names = publishedNames();
   for (const [alias, name] of Object.entries(expected)) {
+    assert.ok(names.includes(name), `${name} is not a published row`);
     for (const typed of [alias, alias.toUpperCase(), alias.replace(/ /g, "")]) {
-      const got = searchNamesFor(typed);
+      const got = searchNamesFor(typed, names);
       assert.ok(got.includes(name), `${JSON.stringify(typed)} lists ${got.join(", ")}`);
     }
   }
+});
+
+test("an abbreviation or former name lists the service it means", () => {
+  const names = publishedNames();
+  assert.deepEqual(searchNamesFor("acr", names), ["Azure Container Registry"]);
+  assert.deepEqual(searchNamesFor("AVD", names), ["Azure Virtual Desktop"]);
+  assert.deepEqual(searchNamesFor("form recognizer", names), [
+    "Microsoft Foundry: Azure Document Intelligence",
+  ]);
+  const hci = searchNamesFor("azure stack hci", names);
+  assert.ok(hci.includes("Azure Local"), `azure stack hci lists ${hci.join(", ")}`);
+  const aca = searchNamesFor("aca", names);
+  assert.ok(aca.includes("Azure Container Apps"), `aca lists ${aca.join(", ")}`);
+  // The new aliases leave "vm" alone: its plain matches plus Virtual
+  // Machines, never the scale sets.
+  const vm = searchNamesFor("vm", names);
+  const plainVm = names.filter((n) => n.toLowerCase().includes("vm"));
+  assert.deepEqual(
+    vm.filter((n) => !plainVm.includes(n)),
+    names.filter((n) => /\bVirtual Machines\b/.test(n) && !plainVm.includes(n))
+  );
+  assert.ok(vm.includes("Azure Virtual Machines (incl. Reserved Instances)"));
+  assert.ok(!vm.includes("Azure Virtual Machine Scale Sets"), `vm lists ${vm.join(", ")}`);
 });
 
 test("an alias adds its target to the plain matches and nothing else", () => {
@@ -211,10 +282,7 @@ test("matchesSearch keeps a plain case-insensitive substring match", () => {
 });
 
 test("no alias lists more than 25 published rows", () => {
-  const report = JSON.parse(
-    readFileSync(new URL("../../../data/azure-compliance.json", import.meta.url), "utf8")
-  ) as { services: ServiceEntry[] };
-  const names = report.services.map((s) => s.serviceName);
+  const names = publishedNames();
   for (const alias of Object.keys(SEARCH_ALIASES)) {
     const got = searchNamesFor(alias, names);
     assert.ok(got.length > 0, `${alias} lists no published row`);
