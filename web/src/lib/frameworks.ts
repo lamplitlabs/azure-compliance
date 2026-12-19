@@ -151,15 +151,31 @@ const FOLDED_ALIASES: ReadonlyMap<string, string> = new Map(
 );
 
 /**
+ * The singular a search word may stand for: the word without its final "s"
+ * when it ends in a single "s" and at least minStem letters and digits remain
+ * ("monitors" -> "monitor"). Words ending in "ss" ("access") keep their "s".
+ * A word among others is narrowed by them, so it may leave three ("iot hubs"
+ * finds "Azure IoT Hub"); a word alone needs four, so "logs" never widens to
+ * every name holding "log" and "aks" never to every name holding "ak".
+ */
+function singularStem(word: string, minStem: number): string | undefined {
+  if (!word.endsWith("s") || word.endsWith("ss")) return undefined;
+  const stem = word.slice(0, -1);
+  return stem.length >= minStem ? stem : undefined;
+}
+
+/**
  * Whether a service name answers a search text: the text (any case) is part
  * of the name, or the folded text is part of the folded name, or the folded
  * text is a known alias whose target words are in the name, or the text has
  * two or more words (lower case, letters and digits only) and each of them is
  * part of the folded name, in any order and with other words left out
- * ("redis cache" finds "Azure Cache for Redis"). In such a search a word of
- * four or more letters ending in "s" also counts when the name holds it
- * without that "s", so a plural finds its singular service ("key vaults"
- * finds "Key Vault"). A one-word search stays a plain substring match.
+ * ("redis cache" finds "Azure Cache for Redis"). A plural word also counts
+ * as its singular (see singularStem): in a search of several words each such
+ * word may match without its "s" ("key vaults" finds "Key Vault"), and a
+ * one-word plural matches as its singular, alias included ("monitors" finds
+ * "Azure Monitor", "vnets" the alias "vnet"); otherwise a one-word search
+ * stays a plain substring match.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -174,13 +190,21 @@ export function matchesSearch(serviceName: string, search: string): boolean {
     return true;
   }
   const words = searchWords(search).trim().split(" ");
-  if (words.length < 2) return false;
   const foldedName = foldSearchText(serviceName);
-  return words.every(
-    (word) =>
-      foldedName.includes(word) ||
-      (word.length > 3 && word.endsWith("s") && foldedName.includes(word.slice(0, -1)))
-  );
+  if (words.length < 2) {
+    const stem = singularStem(folded, 4);
+    if (stem === undefined) return false;
+    if (foldedName.includes(stem)) return true;
+    const stemTarget = FOLDED_ALIASES.get(stem);
+    return (
+      stemTarget !== undefined && searchWords(serviceName).includes(stemTarget)
+    );
+  }
+  return words.every((word) => {
+    if (foldedName.includes(word)) return true;
+    const stem = singularStem(word, 3);
+    return stem !== undefined && foldedName.includes(stem);
+  });
 }
 
 /**
