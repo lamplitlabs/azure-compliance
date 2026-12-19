@@ -21,6 +21,12 @@ const (
 	maxRetries     = 3
 )
 
+// retryBaseDelay is the unit of the quadratic backoff between attempts in
+// callAzureOpenAI (attempt 2 waits 4x, attempt 3 waits 9x). It is a variable
+// rather than a constant so tests can shorten it and exercise the 429/5xx
+// retry path without sleeping for real.
+var retryBaseDelay = 10 * time.Second
+
 // ParsePDF extracts compliance data from a PDF using Azure OpenAI.
 func ParsePDF(pdfBytes []byte, endpoint, apiKey, deployment string) (*report.ComplianceInput, error) {
 	// Step 1: Extract text from PDF
@@ -265,7 +271,7 @@ func callAzureOpenAI(endpoint, apiKey, deployment string, messages []chatMessage
 	var lastErr error
 	for attempt := 1; attempt <= maxRetries; attempt++ {
 		if attempt > 1 {
-			backoff := time.Duration(attempt*attempt) * 10 * time.Second
+			backoff := time.Duration(attempt*attempt) * retryBaseDelay
 			log.Printf("[AI] Retry %d/%d after %v...", attempt, maxRetries, backoff)
 			time.Sleep(backoff)
 		}

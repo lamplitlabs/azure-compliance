@@ -325,9 +325,30 @@ test("a search of several words finds the name with them in any order", () => {
   }
   // Word order and left-out words only widen a search of two or more words.
   assert.equal(matchesSearch("Azure Cache for Redis", "Redis, Cache"), true);
-  assert.equal(matchesSearch("Azure Cache for Redis", "redis caches"), false);
+  assert.equal(matchesSearch("Azure Cache for Redis", "redis caches"), true);
   assert.equal(matchesSearch("Azure Cache for Redis", "redis"), true);
   assert.equal(matchesSearch("Azure Cache for Redis", "cacheredis"), false);
+});
+
+test("a plural word in a search of several words finds its singular service", () => {
+  const names = publishedNames();
+  const expected: Record<string, string> = {
+    "key vaults": "Azure Key Vault",
+    "virtual networks": "Azure Virtual Network",
+    "azure monitors": "Azure Monitor",
+    "load balancers": "Azure Load Balancer",
+  };
+  for (const [search, name] of Object.entries(expected)) {
+    const got = searchNamesFor(search, names);
+    assert.ok(got.includes(name), `${JSON.stringify(search)} lists ${got.join(", ")}`);
+    assert.ok(got.length <= 5, `${JSON.stringify(search)} lists ${got.length} rows`);
+  }
+  // Among other words a three-letter stem counts ("iot hubs"), a word ending
+  // in "ss" keeps it, and a short word keeps its "s" ("aks" never turns into
+  // "ak"). One-word plurals are covered by the test above.
+  assert.equal(matchesSearch("Azure IoT Hub", "iot hubs"), true);
+  assert.equal(matchesSearch("Azure Key Vault", "key vaultss"), false);
+  assert.equal(matchesSearch("Azure Kubernetes Service", "azure aks"), false);
 });
 
 test("no alias lists more than 25 published rows", () => {

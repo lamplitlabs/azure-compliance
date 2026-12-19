@@ -151,15 +151,31 @@ const FOLDED_ALIASES: ReadonlyMap<string, string> = new Map(
 );
 
 /**
+ * The singular a search word may stand for: the word without its final "s"
+ * when it ends in a single "s" and at least minStem letters and digits remain
+ * ("monitors" -> "monitor"). Words ending in "ss" ("access") keep their "s".
+ * A word among others is narrowed by them, so it may leave three ("iot hubs"
+ * finds "Azure IoT Hub"); a word alone needs four, so "logs" never widens to
+ * every name holding "log" and "aks" never to every name holding "ak".
+ */
+function singularStem(word: string, minStem: number): string | undefined {
+  if (!word.endsWith("s") || word.endsWith("ss")) return undefined;
+  const stem = word.slice(0, -1);
+  return stem.length >= minStem ? stem : undefined;
+}
+
+/**
  * Whether a service name answers a search text: the text (any case) is part
  * of the name, or the folded text is part of the folded name, or the folded
  * text is a known alias whose target words are in the name, or the text has
  * two or more words (lower case, letters and digits only) and each of them is
  * part of the folded name, in any order and with other words left out
- * ("redis cache" finds "Azure Cache for Redis"). A one-word search ending in
- * a single "s" also matches as its singular when that leaves four or more
- * letters and digits ("monitors" finds "Azure Monitor", "vnets" the alias
- * "vnet"); otherwise a one-word search stays a plain substring match.
+ * ("redis cache" finds "Azure Cache for Redis"). A plural word also counts
+ * as its singular (see singularStem): in a search of several words each such
+ * word may match without its "s" ("key vaults" finds "Key Vault"), and a
+ * one-word plural matches as its singular, alias included ("monitors" finds
+ * "Azure Monitor", "vnets" the alias "vnet"); otherwise a one-word search
+ * stays a plain substring match.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -176,19 +192,19 @@ export function matchesSearch(serviceName: string, search: string): boolean {
   const words = searchWords(search).trim().split(" ");
   const foldedName = foldSearchText(serviceName);
   if (words.length < 2) {
-    // A one-word plural ("monitors", "keyvaults") also reads as its singular.
-    // Stems under four letters and words ending in "ss" ("access") stay as
-    // typed, so "aks" never widens to every name holding "ak".
-    if (!folded.endsWith("s") || folded.endsWith("ss")) return false;
-    const stem = folded.slice(0, -1);
-    if (stem.length < 4) return false;
+    const stem = singularStem(folded, 4);
+    if (stem === undefined) return false;
     if (foldedName.includes(stem)) return true;
     const stemTarget = FOLDED_ALIASES.get(stem);
     return (
       stemTarget !== undefined && searchWords(serviceName).includes(stemTarget)
     );
   }
-  return words.every((word) => foldedName.includes(word));
+  return words.every((word) => {
+    if (foldedName.includes(word)) return true;
+    const stem = singularStem(word, 3);
+    return stem !== undefined && foldedName.includes(stem);
+  });
 }
 
 /**
