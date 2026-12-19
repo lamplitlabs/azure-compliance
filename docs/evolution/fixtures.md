@@ -523,3 +523,55 @@ Added in RSI sitting 13 (2026-12-18) at 23cef19.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-finds-service-by-abbreviation'"`); run its inner
   `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-finds-service-by-words-in-any-order
+
+Added in RSI sitting 14 (2026-12-19) at 654b255.
+
+- Measures: whether the matrix search finds a service when a person types
+  words of its name that are not one unbroken piece of it: words in another
+  order or with a word of the name left out. The search matches only a
+  contiguous piece of the name (case, spaces and punctuation folded) or an
+  alias, so "redis cache" misses "Azure Cache for Redis", "postgresql
+  database" misses "Azure Database for PostgreSQL" and "defender cloud" misses
+  "Microsoft Defender for Cloud". The scorer holds 30 query=service pairs:
+  "redis cache", "disk storage", "postgresql database", "mysql database",
+  "mariadb database", "managed cassandra", "defender cloud", "sap monitor",
+  "data manager energy", "device update iot", "customer lockbox azure",
+  "copilot security", "grafana monitor", "sql server virtual machines", "arc
+  sql server", "arc sql managed instance", "kubernetes arc", "fleet
+  kubernetes", "firewall web application", "gateway application", "gateway
+  vpn", "healthcare fabric", "virtual machines reserved instances", "entra
+  premium", "foundry speech", "foundry translator", "face foundry",
+  "document intelligence foundry", "network manager virtual" and "watcher
+  network", each with the published row it means. Every word of each query
+  is part of its target name, so no alias or synonym is needed to pass.
+- Scorer: the one of `behaviour-search-finds-service-by-abbreviation` with
+  the pairs changed and one more miss: it loads `filterServices` and
+  `visibleFrameworks` through `web/scripts/register-ts-test-hooks.mjs` with
+  mise node@22.18.0, searches the Azure view, and counts a miss when the
+  intended row is not listed, when the search lists more than 25 rows, when
+  it lists a row whose folded name lacks one of the query's words, or when
+  the intended row is no longer published. Unreadable data or a
+  `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2500, raw 30 (none of the 30 is found today). `hive evolve
+  measure --tree <clone> --fixture
+  behaviour-search-finds-service-by-words-in-any-order` agrees (0.2500).
+- Why: a full measure at 654b255 read 0.9560 weighted, and every behaviour
+  fixture read 1.0 except `behaviour-sync-tested-statements` (0.8989, raw
+  320), so none put pressure on the product any more, while a person who
+  types "redis cache" or "postgresql database" is told "No services match
+  your filters" and may conclude the service is not covered at all.
+- Range: HEAD raw 30 (0.2500); the same tree with `matchesSearch` also
+  accepting a search of two or more words when every folded word is part of
+  the folded name raw 0 (1.0000, and `npm test` stays green with 29 of 29);
+  a search that lists every row raw 30; broken JSON raw 100. Checked under
+  `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin`.
+- Limit: the pairs are fixed in the scorer. A sync that renames or drops one
+  of the target rows counts it as a miss; then disable the fixture and add it
+  again under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-finds-service-by-words-in-any-order'"`); run its
+  inner `sh -c` part from the tree root to see each miss on stderr.
