@@ -156,8 +156,10 @@ const FOLDED_ALIASES: ReadonlyMap<string, string> = new Map(
  * text is a known alias whose target words are in the name, or the text has
  * two or more words (lower case, letters and digits only) and each of them is
  * part of the folded name, in any order and with other words left out
- * ("redis cache" finds "Azure Cache for Redis"). A one-word search stays a
- * plain substring match.
+ * ("redis cache" finds "Azure Cache for Redis"). A one-word search ending in
+ * a single "s" also matches as its singular when that leaves four or more
+ * letters and digits ("monitors" finds "Azure Monitor", "vnets" the alias
+ * "vnet"); otherwise a one-word search stays a plain substring match.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -172,8 +174,20 @@ export function matchesSearch(serviceName: string, search: string): boolean {
     return true;
   }
   const words = searchWords(search).trim().split(" ");
-  if (words.length < 2) return false;
   const foldedName = foldSearchText(serviceName);
+  if (words.length < 2) {
+    // A one-word plural ("monitors", "keyvaults") also reads as its singular.
+    // Stems under four letters and words ending in "ss" ("access") stay as
+    // typed, so "aks" never widens to every name holding "ak".
+    if (!folded.endsWith("s") || folded.endsWith("ss")) return false;
+    const stem = folded.slice(0, -1);
+    if (stem.length < 4) return false;
+    if (foldedName.includes(stem)) return true;
+    const stemTarget = FOLDED_ALIASES.get(stem);
+    return (
+      stemTarget !== undefined && searchWords(serviceName).includes(stemTarget)
+    );
+  }
   return words.every((word) => foldedName.includes(word));
 }
 

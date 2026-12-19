@@ -277,8 +277,28 @@ test("an ordinary search lists the same rows as a plain substring match", () => 
 test("matchesSearch keeps a plain case-insensitive substring match", () => {
   assert.equal(matchesSearch("Azure Monitor", "MONITOR"), true);
   assert.equal(matchesSearch("Azure Monitor", ""), true);
-  assert.equal(matchesSearch("Azure Monitor", "monitors"), false);
+  assert.equal(matchesSearch("Azure Monitor", "monitorz"), false);
   assert.equal(matchesSearch("Azure Advisor", "aad"), false);
+});
+
+test("a one-word plural search finds the service by its singular", () => {
+  assert.equal(matchesSearch("Azure Monitor", "monitors"), true);
+  assert.equal(matchesSearch("Azure Monitor", "Monitors"), true);
+  assert.equal(matchesSearch("Azure Firewall", "firewalls"), true);
+  assert.equal(matchesSearch("Azure Key Vault", "keyvaults"), true);
+  assert.equal(matchesSearch("Azure Virtual Network", "vnets"), true);
+  // Short stems and words ending in "ss" are not cut.
+  assert.equal(matchesSearch("Azure Data Lake Storage", "aks"), false);
+  assert.equal(matchesSearch("Azure Monitor", "monitorss"), false);
+  const names = publishedNames();
+  for (const search of ["monitors", "firewalls", "gateways", "databases"]) {
+    const stem = search.slice(0, -1);
+    assert.deepEqual(
+      searchNamesFor(search, names),
+      names.filter((n) => foldSearchText(n).includes(stem)),
+      search
+    );
+  }
 });
 
 test("a search of several words finds the name with them in any order", () => {
