@@ -153,7 +153,11 @@ const FOLDED_ALIASES: ReadonlyMap<string, string> = new Map(
 /**
  * Whether a service name answers a search text: the text (any case) is part
  * of the name, or the folded text is part of the folded name, or the folded
- * text is a known alias whose target words are in the name.
+ * text is a known alias whose target words are in the name, or the text has
+ * two or more words (lower case, letters and digits only) and each of them is
+ * part of the folded name, in any order and with other words left out
+ * ("redis cache" finds "Azure Cache for Redis"). A one-word search stays a
+ * plain substring match.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -164,7 +168,13 @@ export function matchesSearch(serviceName: string, search: string): boolean {
   if (!folded) return false;
   if (foldSearchText(serviceName).includes(folded)) return true;
   const target = FOLDED_ALIASES.get(folded);
-  return target !== undefined && searchWords(serviceName).includes(target);
+  if (target !== undefined && searchWords(serviceName).includes(target)) {
+    return true;
+  }
+  const words = searchWords(search).trim().split(" ");
+  if (words.length < 2) return false;
+  const foldedName = foldSearchText(serviceName);
+  return words.every((word) => foldedName.includes(word));
 }
 
 /**

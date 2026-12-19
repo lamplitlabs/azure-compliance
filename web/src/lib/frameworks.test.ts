@@ -281,6 +281,35 @@ test("matchesSearch keeps a plain case-insensitive substring match", () => {
   assert.equal(matchesSearch("Azure Advisor", "aad"), false);
 });
 
+test("a search of several words finds the name with them in any order", () => {
+  const names = publishedNames();
+  const expected: Record<string, string> = {
+    "redis cache": "Azure Cache for Redis",
+    "postgresql database": "Azure Database for PostgreSQL",
+    "defender cloud": "Microsoft Defender for Cloud",
+    "sql server virtual machines": "Azure SQL Server on Azure Virtual Machines",
+  };
+  for (const [search, name] of Object.entries(expected)) {
+    const got = searchNamesFor(search, names);
+    assert.ok(
+      got.some((n) => n === name || n.startsWith(`${name} (`)),
+      `${JSON.stringify(search)} lists ${got.join(", ")}`
+    );
+    const words = search.split(" ").map(foldSearchText);
+    for (const n of got) {
+      assert.ok(
+        words.every((w) => foldSearchText(n).includes(w)),
+        `${JSON.stringify(search)} lists ${n}, which lacks a word of it`
+      );
+    }
+  }
+  // Word order and left-out words only widen a search of two or more words.
+  assert.equal(matchesSearch("Azure Cache for Redis", "Redis, Cache"), true);
+  assert.equal(matchesSearch("Azure Cache for Redis", "redis caches"), false);
+  assert.equal(matchesSearch("Azure Cache for Redis", "redis"), true);
+  assert.equal(matchesSearch("Azure Cache for Redis", "cacheredis"), false);
+});
+
 test("no alias lists more than 25 published rows", () => {
   const names = publishedNames();
   for (const alias of Object.keys(SEARCH_ALIASES)) {
