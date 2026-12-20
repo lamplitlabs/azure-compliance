@@ -575,3 +575,43 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-finds-service-by-words-in-any-order'"`); run its
   inner `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-finds-service-by-alias-among-words
+
+- Added: 2026-12-20, RSI sitting 15, at 8bea81c (job-20261220T064256Z-9d489f).
+- Request: 30 searches of two words where one word is a known alias
+  (`SEARCH_ALIASES` in `web/src/lib/frameworks.ts`, or its plural) and the
+  other is part of the published name: "azure vnet", "azure vnets", "vnet
+  manager", "azure vms", "sql vms", "azure vmss", "azure acr", "azure aci",
+  "azure aca", "azure afd", "azure cdn", "azure waf", "azure mfa", "azure
+  adf", "azure adx", "azure kusto", "azure asr", "azure avd", "azure wvd",
+  "azure aro", "azure avs", "azure arm", "azure adls", "storage adls",
+  "foundry luis", "entra aadds", "aad premium", "microsoft aad", "vnets
+  azure" and "acr container", each with the published row it means.
+- Scorer: the one of `behaviour-search-finds-service-by-words-in-any-order`
+  with the pairs changed, a cap of 10 listed rows instead of 25, and the
+  off-target test skipping words that are aliases (or an alias plus "s"),
+  since those are not part of the name. A miss is: the intended row not
+  listed, more than 10 rows listed, a row listed whose folded name lacks a
+  non-alias word of the query, or the intended row no longer published.
+  Unreadable data or a `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2500, raw 30 (none of the 30 is found today: the multi-word
+  branch of `matchesSearch` never consults the alias map, so "azure acr"
+  lists nothing while "acr" alone lists Azure Container Registry).
+- Why: a full measure on 2026-12-20 (7c79d6d) read 0.9576 and every
+  behaviour fixture read 1.0, so none put pressure on the product; ballot
+  cards 20261220T061525Z-ripple-267-2 and 20261220T061601Z-ripple-267 name
+  this gap, and this fixture gives them a measured check.
+- Range: HEAD raw 30 (0.2500); the same tree with the multi-word branch
+  also accepting a word whose alias (or singular's alias) target is whole
+  words of the name raw 0 (1.0000, `npm test` green); a search that lists
+  every row raw 30; checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (0.2500).
+- Limit: the pairs are fixed in the scorer. A sync that renames or drops one
+  of the target rows, or an alias removed from `SEARCH_ALIASES`, counts as a
+  miss; then disable the fixture and add it again under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-finds-service-by-alias-among-words'"`); run its
+  inner `sh -c` part from the tree root to see each miss on stderr.
