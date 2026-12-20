@@ -290,6 +290,12 @@ test("a one-word plural search finds the service by its singular", () => {
   // Short stems and words ending in "ss" are not cut.
   assert.equal(matchesSearch("Azure Data Lake Storage", "aks"), false);
   assert.equal(matchesSearch("Azure Monitor", "monitorss"), false);
+  // A plural in "ies" stands for its singular in "y", alone or among others.
+  assert.equal(matchesSearch("Container Registry", "registries"), true);
+  assert.equal(matchesSearch("Azure Policy", "policies"), true);
+  assert.equal(matchesSearch("Azure Container Registry", "container registries"), true);
+  assert.equal(matchesSearch("Azure Policy", "azure policies"), true);
+  assert.equal(matchesSearch("Azure Policy", "polices"), false);
   const names = publishedNames();
   for (const search of ["monitors", "firewalls", "gateways", "databases"]) {
     const stem = search.slice(0, -1);
