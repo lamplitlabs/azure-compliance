@@ -154,8 +154,9 @@ const FOLDED_ALIASES: ReadonlyMap<string, string> = new Map(
  * The singular a search word may stand for: the word without its final "s"
  * when it ends in a single "s" and at least minStem letters and digits remain
  * ("monitors" -> "monitor"), or with its final "ies" read as "y" ("registries"
- * -> "registry", "policies" -> "policy"). Words ending in "ss" ("access") keep
- * their "s".
+ * -> "registry", "policies" -> "policy"), or without its final "es" after ch, sh, x
+ * or z ("batches" -> "batch", "boxes" -> "box"). Words ending in "ss"
+ * ("access") keep their "s".
  * A word among others is narrowed by them, so it may leave three ("iot hubs"
  * finds "Azure IoT Hub"); a word alone needs four, so "logs" never widens to
  * every name holding "log" and "aks" never to every name holding "ak".
@@ -164,7 +165,9 @@ function singularStem(word: string, minStem: number): string | undefined {
   if (!word.endsWith("s") || word.endsWith("ss")) return undefined;
   const stem = word.endsWith("ies")
     ? `${word.slice(0, -3)}y`
-    : word.slice(0, -1);
+    : /(ch|sh|x|z)es$/.test(word)
+      ? word.slice(0, -2)
+      : word.slice(0, -1);
   return stem.length >= minStem ? stem : undefined;
 }
 
