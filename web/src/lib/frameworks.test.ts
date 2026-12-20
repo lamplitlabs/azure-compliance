@@ -296,6 +296,13 @@ test("a one-word plural search finds the service by its singular", () => {
   assert.equal(matchesSearch("Azure Container Registry", "container registries"), true);
   assert.equal(matchesSearch("Azure Policy", "azure policies"), true);
   assert.equal(matchesSearch("Azure Policy", "polices"), false);
+  // A plural in "es" after ch, sh, x or z stands for the word without "es".
+  assert.equal(matchesSearch("Azure Batch", "batches"), true);
+  assert.equal(matchesSearch("Azure Batch", "azure batches"), true);
+  assert.equal(matchesSearch("Azure AI Search", "ai searches"), true);
+  assert.equal(matchesSearch("Azure Cache for Redis", "redis caches"), true);
+  assert.equal(matchesSearch("Azure Batch", "batchs"), true);
+  assert.equal(matchesSearch("Azure Batch", "batcheses"), false);
   const names = publishedNames();
   for (const search of ["monitors", "firewalls", "gateways", "databases"]) {
     const stem = search.slice(0, -1);
