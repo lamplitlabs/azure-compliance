@@ -182,7 +182,10 @@ function singularStem(word: string, minStem: number): string | undefined {
  * word may match without its "s" ("key vaults" finds "Key Vault"), and a
  * one-word plural matches as its singular, alias included ("monitors" finds
  * "Azure Monitor", "vnets" the alias "vnet"); otherwise a one-word search
- * stays a plain substring match.
+ * stays a plain substring match. In a search of several words a word (or its
+ * singular) that is a known alias also counts when its target is whole words
+ * of the name ("azure acr" finds "Azure Container Registry", "azure vnets"
+ * "Azure Virtual Network", while "azure vm" leaves out the scale sets).
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -207,10 +210,17 @@ export function matchesSearch(serviceName: string, search: string): boolean {
       stemTarget !== undefined && searchWords(serviceName).includes(stemTarget)
     );
   }
+  const nameWords = searchWords(serviceName);
+  const isAliasOfName = (word: string | undefined) => {
+    if (word === undefined) return false;
+    const aliasTarget = FOLDED_ALIASES.get(word);
+    return aliasTarget !== undefined && nameWords.includes(aliasTarget);
+  };
   return words.every((word) => {
     if (foldedName.includes(word)) return true;
     const stem = singularStem(word, 3);
-    return stem !== undefined && foldedName.includes(stem);
+    if (stem !== undefined && foldedName.includes(stem)) return true;
+    return isAliasOfName(word) || isAliasOfName(stem);
   });
 }
 

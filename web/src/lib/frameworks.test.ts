@@ -364,6 +364,31 @@ test("a plural word in a search of several words finds its singular service", ()
   assert.equal(matchesSearch("Azure Kubernetes Service", "azure aks"), false);
 });
 
+test("an alias word in a search of several words finds the service it means", () => {
+  const names = publishedNames();
+  const expected: Record<string, string> = {
+    "azure acr": "Azure Container Registry",
+    "azure vnets": "Azure Virtual Network",
+    "azure vnet": "Azure Virtual Network",
+    "aad premium": "Microsoft Entra ID",
+    "azure vm": "Azure Virtual Machines",
+  };
+  for (const [search, name] of Object.entries(expected)) {
+    const got = searchNamesFor(search, names);
+    assert.ok(
+      got.some((n) => n === name || n.startsWith(`${name} (`)),
+      `${JSON.stringify(search)} lists ${got.join(", ")}`
+    );
+  }
+  // The alias target is matched as whole words of the name, as alone.
+  assert.ok(
+    !searchNamesFor("azure vm", names).includes("Azure Virtual Machine Scale Sets"),
+    "azure vm lists Azure Virtual Machine Scale Sets"
+  );
+  assert.equal(matchesSearch("Azure Advisor", "azure aad"), false);
+  assert.equal(matchesSearch("Azure Kubernetes Service", "azure aks"), false);
+});
+
 test("no alias lists more than 25 published rows", () => {
   const names = publishedNames();
   for (const alias of Object.keys(SEARCH_ALIASES)) {
