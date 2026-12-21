@@ -615,3 +615,53 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-finds-service-by-alias-among-words'"`); run its
   inner `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-finds-service-by-other-brand-name
+
+- Added: 2026-12-21, RSI sitting 16, at 3a41149 (job-20261221T064319Z-e99617).
+- Request: 30 searches that put the other brand word in front of a
+  service, or both brand words: "azure defender for cloud", "azure entra
+  id", "azure entra domain services", "azure fabric", "azure dev box",
+  "azure copilot for security", "azure foundry models", "azure content
+  safety", "azure content understanding", "azure foundry agent service",
+  "azure microsoft fabric", "microsoft azure dev box", "microsoft key
+  vault", "microsoft cosmos db", "microsoft kubernetes service", "microsoft
+  sql database", "microsoft monitor", "microsoft front door", "microsoft
+  service bus", "microsoft event hubs", "microsoft firewall", "microsoft
+  azure key vault", "microsoft azure sentinel", "microsoft devops",
+  "microsoft logic apps", "microsoft api management", "microsoft virtual
+  desktop", "microsoft bastion", "microsoft container registry" and
+  "microsoft azure bastion", each with the published row it means.
+- Scorer: the one of `behaviour-search-finds-service-by-alias-among-words`
+  with the pairs changed and the off-target test skipping the words "azure"
+  and "microsoft" (a brand word the name lacks is not part of it). A miss
+  is: the intended row not listed, more than 10 rows listed, a row listed
+  whose folded name lacks a non-brand word of the query, or the intended
+  row no longer published. Unreadable data or a `frameworks.ts` that does
+  not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2500, raw 30 (none of the 30 is found today: every word of a
+  multi-word search must be in the name, and Microsoft renamed many
+  services across the two brands, so "azure entra id" and "microsoft key
+  vault" list nothing).
+- Why: the full measure of 2026-12-20 (2afb4b5) read 0.9592 with every
+  behaviour fixture but the coverage one at 1.0, so none put pressure on the
+  product. 29 of the 207 published rows carry "Microsoft" rather than
+  "Azure", and people mix them up.
+- Range: HEAD raw 30 (0.2500); the same tree with `matchesSearch` dropping
+  "azure"/"microsoft" words the name lacks from a multi-word search (when
+  another word is left) raw 0 (1.0000), though that prototype breaks the
+  test that "azure ad" lists only Azure Advisor and Entra ID, so a real fix
+  must keep that; checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 30).
+- A first version, `behaviour-search-finds-service-by-other-brand-word`, is
+  disabled: its query "microsoft azure functions" is answered by "Azure
+  Network Function Manager" too, as "functions" alone is, so it could not
+  reach 1.0 without breaking the plural search.
+- Limit: the pairs are fixed in the scorer. A sync that renames or drops one
+  of the target rows counts as a miss; then disable the fixture and add it
+  again under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-finds-service-by-other-brand-name'"`); run its
+  inner `sh -c` part from the tree root to see each miss on stderr.
