@@ -186,6 +186,14 @@ function singularStem(word: string, minStem: number): string | undefined {
  * singular) that is a known alias also counts when its target is whole words
  * of the name ("azure acr" finds "Azure Container Registry", "azure vnets"
  * "Azure Virtual Network", while "azure vm" leaves out the scale sets).
+ * In a search of several words the brand words "azure" and "microsoft" that
+ * the name lacks are left out as long as another word remains, since Microsoft
+ * renamed services across the two ("microsoft key vault" finds "Azure Key
+ * Vault", "azure entra id" "Microsoft Entra ID"); each remaining word must
+ * then start a word of the name (or be its plural or an alias of whole words
+ * of it), so "azure ad" does not widen to every name holding "ad"
+ * ("Microsoft Entra Domain Services"). A one-word "azure" or "microsoft"
+ * stays a plain substring match.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -216,13 +224,37 @@ export function matchesSearch(serviceName: string, search: string): boolean {
     const aliasTarget = FOLDED_ALIASES.get(word);
     return aliasTarget !== undefined && nameWords.includes(aliasTarget);
   };
-  return words.every((word) => {
-    if (foldedName.includes(word)) return true;
+  const leftOutBrand = (word: string) =>
+    BRAND_WORDS.has(word) && !foldedName.includes(word);
+  const rest = words.filter((word) => !leftOutBrand(word));
+  if (rest.length === words.length) {
+    return words.every((word) => {
+      if (foldedName.includes(word)) return true;
+      const stem = singularStem(word, 3);
+      if (stem !== undefined && foldedName.includes(stem)) return true;
+      return isAliasOfName(word) || isAliasOfName(stem);
+    });
+  }
+  if (rest.length === 0) return false;
+  // The folded name from the start of each of its words: a remaining word
+  // must begin one of them ("devops", "keyvault" and "key" all do).
+  const nameList = nameWords.trim().split(" ");
+  const wordStarts = nameList.map((_, i) => nameList.slice(i).join(""));
+  const startsAWord = (word: string | undefined) =>
+    word !== undefined && wordStarts.some((start) => start.startsWith(word));
+  return rest.every((word) => {
     const stem = singularStem(word, 3);
-    if (stem !== undefined && foldedName.includes(stem)) return true;
-    return isAliasOfName(word) || isAliasOfName(stem);
+    return (
+      startsAWord(word) ||
+      startsAWord(stem) ||
+      isAliasOfName(word) ||
+      isAliasOfName(stem)
+    );
   });
 }
+
+/** The two brand words service names start with (see matchesSearch). */
+const BRAND_WORDS: ReadonlySet<string> = new Set(["azure", "microsoft"]);
 
 /**
  * The services the matrix lists, counts and exports: those whose name answers

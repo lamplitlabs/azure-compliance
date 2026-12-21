@@ -389,6 +389,51 @@ test("an alias word in a search of several words finds the service it means", ()
   assert.equal(matchesSearch("Azure Kubernetes Service", "azure aks"), false);
 });
 
+test("a search with the other brand word finds the service", () => {
+  const names = publishedNames();
+  const expected: Record<string, string> = {
+    "microsoft key vault": "Azure Key Vault",
+    "azure entra id": "Microsoft Entra ID",
+    "microsoft azure bastion": "Azure Bastion",
+    "azure defender for cloud": "Microsoft Defender for Cloud",
+    "microsoft cosmos db": "Azure Cosmos DB",
+    "azure microsoft fabric": "Microsoft Fabric",
+  };
+  for (const [search, name] of Object.entries(expected)) {
+    const got = searchNamesFor(search, names);
+    assert.ok(
+      got.some((n) => n === name || n.startsWith(`${name} (`)),
+      `${JSON.stringify(search)} lists ${got.join(", ")}`
+    );
+    assert.ok(got.length <= 5, `${JSON.stringify(search)} lists ${got.length} rows`);
+    // Every listed row holds each word of the search but a left-out brand word.
+    const words = search
+      .split(" ")
+      .map(foldSearchText)
+      .filter((w) => w !== "azure" && w !== "microsoft");
+    for (const n of got) {
+      assert.ok(
+        words.every((w) => foldSearchText(n).includes(w)),
+        `${JSON.stringify(search)} lists ${n}, which lacks a word of it`
+      );
+    }
+  }
+  // A left-out brand word never widens the rest beyond the starts of words:
+  // "azure ad" keeps leaving out Microsoft Entra Domain Services ("entrADomain").
+  assert.equal(matchesSearch("Microsoft Entra Domain Services", "azure ad"), false);
+  assert.equal(matchesSearch("Microsoft Entra ID", "azure entra"), true);
+  assert.equal(matchesSearch("Azure Key Vault", "microsoft keyvault"), true);
+  assert.equal(matchesSearch("Azure Monitor", "microsoft monitors"), true);
+  assert.equal(matchesSearch("Azure Key Vault", "microsoft vault key"), true);
+  // A brand word the name holds counts as a remaining word ("microsoft azure"
+  // lists the Azure rows), and a one-word brand search stays a substring match.
+  assert.equal(matchesSearch("Azure Key Vault", "microsoft azure"), true);
+  assert.equal(matchesSearch("Azure Key Vault", "microsoft"), false);
+  assert.equal(matchesSearch("Microsoft Fabric", "azure"), false);
+  assert.equal(matchesSearch("Microsoft Fabric", "azure microsoft"), true);
+  assert.equal(matchesSearch("Azure Key Vault", "microsoft key vaultz"), false);
+});
+
 test("no alias lists more than 25 published rows", () => {
   const names = publishedNames();
   for (const alias of Object.keys(SEARCH_ALIASES)) {
