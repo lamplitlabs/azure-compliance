@@ -665,3 +665,51 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-finds-service-by-other-brand-name'"`); run its
   inner `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-finds-service-by-resource-type-name
+
+- Added: 2026-12-22, RSI sitting 17, at e773f66 (job-20261222T064346Z-68dd90).
+- Request: 30 searches that name a service the way the Azure portal, ARM and
+  the bills name the resource a person deploys, each with the published row
+  that covers it: "function app" (Azure Functions), "storage account"
+  (Azure Storage), "log analytics workspace" and "application insights"
+  (Azure Monitor), "private endpoint" (Azure Private Link), "dns zone"
+  (Azure DNS), "automation account", "public ip address" (Azure Public IP),
+  "network security group" and "route table" (Azure Virtual Network),
+  "event hubs namespace", "service bus namespace", "notification hub
+  namespace", "azure cosmos db account", "virtual network gateway" (Azure
+  VPN Gateway), "managed identity" (Microsoft Entra ID), "azure database
+  for postgresql flexible server", "azure database for mysql flexible
+  server", "container apps environment", "api management service",
+  "traffic manager profile", "search service" (Azure AI Search), "synapse
+  workspace", "azure databricks service", "batch account", "event grid
+  topic", "backup vault" (Azure Backup), "data explorer cluster", "machine
+  learning workspace" (Microsoft Foundry: Azure Machine Learning) and
+  "purview account" (Microsoft Purview).
+- Scorer: the one of `behaviour-search-finds-service-by-abbreviation` with
+  the pairs changed, a target also matched as the part before ": " of a
+  published name (so "Azure Storage" is any "Azure Storage: ..." row), and
+  at most 10 rows listed. A miss is: the intended row not listed, more than
+  10 rows listed, or the intended row no longer published. Unreadable data
+  or a `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2500, raw 30 (29 of the 30 list nothing, and "virtual network
+  gateway" lists only the NAT Gateway row).
+- Why: the full measure of 2026-12-20 (2afb4b5) read 0.9592, and every
+  search fixture now scores 1.0 once its fix lands. A person checking
+  whether what they run is covered reads the resource type off the portal
+  or a bill ("Function App", "Storage account", "Log Analytics workspace"),
+  and today the search answers it with an empty matrix.
+- Range: HEAD raw 30 (0.2500); a `git archive` copy with these 30 phrases
+  added to `SEARCH_ALIASES` in `web/src/lib/frameworks.ts` raw 0 (1.0000),
+  with the abbreviation, common-name, alias-among-words, words-in-any-order
+  and other-brand-name fixtures still at 1.0000 and only the alias-list test
+  in `frameworks.test.ts` to update; checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 30).
+- Limit: the pairs are fixed in the scorer. A sync that renames or drops one
+  of the target rows counts as a miss; then disable the fixture and add it
+  again under a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-finds-service-by-resource-type-name'"`); run its
+  inner `sh -c` part from the tree root to see each miss on stderr.
