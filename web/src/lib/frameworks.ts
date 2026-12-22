@@ -225,7 +225,11 @@ function singularStem(word: string, minStem: number): string | undefined {
  * then start a word of the name (or be its plural or an alias of whole words
  * of it), so "azure ad" does not widen to every name holding "ad"
  * ("Microsoft Entra Domain Services"). A one-word "azure" or "microsoft"
- * stays a plain substring match.
+ * stays a plain substring match. Words naming a framework or a cloud
+ * (SCOPE_WORDS: "hipaa", "iso 27001", "fedramp", "gov") are left out the same
+ * way, since the matrix lists frameworks as columns and clouds as a toggle,
+ * never in a service name: "key vault hipaa" finds "Azure Key Vault" instead
+ * of nothing, while "purview gov" still matches "Governance" as a word.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
@@ -257,7 +261,8 @@ export function matchesSearch(serviceName: string, search: string): boolean {
     return aliasTarget !== undefined && nameWords.includes(aliasTarget);
   };
   const leftOutBrand = (word: string) =>
-    BRAND_WORDS.has(word) && !foldedName.includes(word);
+    (BRAND_WORDS.has(word) || SCOPE_WORDS.has(word)) &&
+    !foldedName.includes(word);
   const rest = words.filter((word) => !leftOutBrand(word));
   if (rest.length === words.length) {
     return words.every((word) => {
@@ -287,6 +292,29 @@ export function matchesSearch(serviceName: string, search: string): boolean {
 
 /** The two brand words service names start with (see matchesSearch). */
 const BRAND_WORDS: ReadonlySet<string> = new Set(["azure", "microsoft"]);
+
+/**
+ * Search words that name a framework of the matrix (or one people check
+ * Azure against), a cloud, or compliance itself rather than a service, so a
+ * search of several words leaves them out like a brand word (see
+ * matchesSearch). No published service name holds one as a word but
+ * "Microsoft Azure Attestation", which keeps matching it, since a word the
+ * name holds is never left out. Bare digits ("soc 2") are not listed: "Gen 2"
+ * is part of a name.
+ */
+const SCOPE_WORDS: ReadonlySet<string> = new Set([
+  // Frameworks of the matrix, as their labels split into words.
+  "csa", "star", "iso", "27001", "27017", "27018", "27701", "9001", "22301",
+  "20000", "soc", "soc1", "soc2", "soc3", "gsma", "hipaa", "baa", "hitrust",
+  "kisms", "isms", "pci", "dss", "3ds", "irap", "c5", "mtcs", "ens", "ospar", "high", "level", "australia", "germany", "singapore",
+  "spain", "korea",
+  // Frameworks people check Azure against that the source has no column for.
+  "fedramp", "dod", "il2", "il4", "il5", "il6", "cjis", "itar", "nist",
+  "cmmc", "gdpr",
+  // Clouds, and words about compliance rather than a service.
+  "gov", "government", "govcloud", "usgov", "commercial", "compliance",
+  "compliant", "certification", "certified", "attestation", "audit",
+]);
 
 /**
  * The services the matrix lists, counts and exports: those whose name answers
