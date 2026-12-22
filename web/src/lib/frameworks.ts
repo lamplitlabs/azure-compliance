@@ -245,16 +245,18 @@ export function matchesSearch(serviceName: string, search: string): boolean {
   }
   const words = searchWords(search).trim().split(" ");
   const foldedName = foldSearchText(serviceName);
+  const nameWords = searchWords(serviceName);
+  const nameList = nameWords.trim().split(" ");
+  const isTypoOfNameWord = (word: string) =>
+    nameList.some((nameWord) => isOneTypoFrom(word, nameWord));
   if (words.length < 2) {
+    if (isTypoOfNameWord(words[0])) return true;
     const stem = singularStem(folded, 4);
     if (stem === undefined) return false;
     if (foldedName.includes(stem)) return true;
     const stemTarget = FOLDED_ALIASES.get(stem);
-    return (
-      stemTarget !== undefined && searchWords(serviceName).includes(stemTarget)
-    );
+    return stemTarget !== undefined && nameWords.includes(stemTarget);
   }
-  const nameWords = searchWords(serviceName);
   const isAliasOfName = (word: string | undefined) => {
     if (word === undefined) return false;
     const aliasTarget = FOLDED_ALIASES.get(word);
@@ -269,13 +271,14 @@ export function matchesSearch(serviceName: string, search: string): boolean {
       if (foldedName.includes(word)) return true;
       const stem = singularStem(word, 3);
       if (stem !== undefined && foldedName.includes(stem)) return true;
-      return isAliasOfName(word) || isAliasOfName(stem);
+      return (
+        isAliasOfName(word) || isAliasOfName(stem) || isTypoOfNameWord(word)
+      );
     });
   }
   if (rest.length === 0) return false;
   // The folded name from the start of each of its words: a remaining word
   // must begin one of them ("devops", "keyvault" and "key" all do).
-  const nameList = nameWords.trim().split(" ");
   const wordStarts = nameList.map((_, i) => nameList.slice(i).join(""));
   const startsAWord = (word: string | undefined) =>
     word !== undefined && wordStarts.some((start) => start.startsWith(word));
@@ -285,9 +288,47 @@ export function matchesSearch(serviceName: string, search: string): boolean {
       startsAWord(word) ||
       startsAWord(stem) ||
       isAliasOfName(word) ||
-      isAliasOfName(stem)
+      isAliasOfName(stem) ||
+      isTypoOfNameWord(word)
     );
   });
+}
+
+/**
+ * Whether a search word is one slip of the keyboard away from a word of a
+ * service name: both are letters only, the search word has five or more,
+ * and it differs from the name word by one wrong letter ("monitar"), one
+ * missing letter ("kubernets"), one extra letter ("cosmoss") or two
+ * neighbouring letters swapped ("key vualt", "fucntions"). The first letter
+ * must be right ("vsphere" never finds Azure Sphere) and the last may not be
+ * another letter ("managed" never finds a Manager row). An extra letter at
+ * the very end must repeat the one before it, so "monitorz" or "vaultz" stay
+ * a different word while a doubled key ("cosmoss") is forgiven. Shorter
+ * words get no such slack: one letter off "aks" or "sql" is another service.
+ */
+function isOneTypoFrom(word: string, nameWord: string): boolean {
+  if (word.length < 5 || word === nameWord) return false;
+  if (!/^[a-z]+$/.test(word) || !/^[a-z]+$/.test(nameWord)) return false;
+  const diff = word.length - nameWord.length;
+  let i = 0;
+  while (i < word.length && i < nameWord.length && word[i] === nameWord[i]) i++;
+  if (i === 0) return false;
+  if (diff === 0) {
+    if (i < word.length - 1 && word.slice(i + 1) === nameWord.slice(i + 1)) {
+      return true;
+    }
+    return (
+      word[i] === nameWord[i + 1] &&
+      word[i + 1] === nameWord[i] &&
+      word.slice(i + 2) === nameWord.slice(i + 2)
+    );
+  }
+  if (diff === 1) {
+    if (i === nameWord.length) return word[i] === word[i - 1];
+    return word.slice(i + 1) === nameWord.slice(i);
+  }
+  if (diff === -1) return word.slice(i) === nameWord.slice(i + 1);
+  return false;
 }
 
 /** The two brand words service names start with (see matchesSearch). */
