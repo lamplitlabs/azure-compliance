@@ -492,3 +492,19 @@ test("no alias lists more than 25 published rows", () => {
     assert.ok(got.length <= 25, `${alias} lists ${got.length} rows`);
   }
 });
+
+test("framework and cloud words are left out of a several-word search", () => {
+  const names = publishedNames();
+  const expected: Record<string, string> = {
+    "key vault hipaa": "Azure Key Vault",
+    "cosmos db gov": "Azure Cosmos DB",
+    "key vault fedramp high": "Azure Key Vault",
+    "Key Vault ISO 27001": "Azure Key Vault",
+  };
+  for (const [search, name] of Object.entries(expected)) {
+    const got = searchNamesFor(search, names);
+    assert.ok(got.includes(name), `${JSON.stringify(search)} lists ${got.join(", ")}`);
+  }
+  // A scope word alone is not dropped to an empty (match-all) search.
+  assert.ok(searchNamesFor("hipaa key vault", names).length < names.length);
+});
