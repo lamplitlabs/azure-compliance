@@ -210,6 +210,36 @@ test("every search alias finds the published service it means", () => {
     "trusted signing": "Azure Artifact Signing",
     "microsoft sentinel": "Azure Sentinel",
     "sql mi": "Azure SQL Managed Instance",
+    "function app": "Azure Functions",
+    "storage account": "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)",
+    "log analytics workspace": "Azure Monitor",
+    "application insights": "Azure Monitor",
+    "private endpoint": "Azure Private Link",
+    "dns zone": "Azure DNS",
+    "automation account": "Azure Automation",
+    "public ip address": "Azure Public IP",
+    "network security group": "Azure Virtual Network",
+    "route table": "Azure Virtual Network",
+    "event hubs namespace": "Azure Event Hubs",
+    "service bus namespace": "Azure Service Bus",
+    "notification hub namespace": "Azure Notification Hubs",
+    "azure cosmos db account": "Azure Cosmos DB",
+    "virtual network gateway": "Azure VPN Gateway",
+    "managed identity": "Microsoft Entra ID (Free and Premium P1 + P2)",
+    "azure database for postgresql flexible server": "Azure Database for PostgreSQL",
+    "azure database for mysql flexible server": "Azure Database for MySQL",
+    "container apps environment": "Azure Container Apps",
+    "api management service": "Azure API Management",
+    "traffic manager profile": "Azure Traffic Manager",
+    "search service": "Azure AI Search",
+    "synapse workspace": "Azure Synapse Analytics",
+    "azure databricks service": "Azure Databricks",
+    "batch account": "Azure Batch",
+    "event grid topic": "Azure Event Grid",
+    "backup vault": "Azure Backup",
+    "data explorer cluster": "Azure Data Explorer",
+    "machine learning workspace": "Microsoft Foundry: Azure Machine Learning",
+    "purview account": "Microsoft Purview (Governance)",
   };
   assert.deepEqual(Object.keys(SEARCH_ALIASES).sort(), Object.keys(expected).sort());
   const names = publishedNames();
@@ -432,6 +462,26 @@ test("a search with the other brand word finds the service", () => {
   assert.equal(matchesSearch("Microsoft Fabric", "azure"), false);
   assert.equal(matchesSearch("Microsoft Fabric", "azure microsoft"), true);
   assert.equal(matchesSearch("Azure Key Vault", "microsoft key vaultz"), false);
+});
+
+test("a search by a portal resource type name finds the service", () => {
+  // People check coverage with the name the Azure portal, ARM or their bill
+  // shows for the resource they deploy, not the published service name.
+  const names = publishedNames();
+  const expected: Record<string, string> = {
+    "function app": "Azure Functions",
+    "storage account": "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)",
+    "log analytics workspace": "Azure Monitor",
+    "Function App": "Azure Functions",
+    "Storage account": "Azure Storage: Files",
+    "Log Analytics workspace": "Azure Monitor",
+  };
+  for (const [search, name] of Object.entries(expected)) {
+    const got = searchNamesFor(search, names);
+    assert.ok(got.includes(name), `${JSON.stringify(search)} lists ${got.join(", ")}`);
+  }
+  // "virtual network gateway" lists the VPN Gateway row, not only NAT Gateway.
+  assert.ok(searchNamesFor("virtual network gateway", names).includes("Azure VPN Gateway"));
 });
 
 test("no alias lists more than 25 published rows", () => {
