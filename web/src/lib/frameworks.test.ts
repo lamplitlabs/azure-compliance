@@ -508,3 +508,51 @@ test("framework and cloud words are left out of a several-word search", () => {
   // A scope word alone is not dropped to an empty (match-all) search.
   assert.ok(searchNamesFor("hipaa key vault", names).length < names.length);
 });
+
+test("a short search stays inside the words of a name", () => {
+  const names = publishedNames();
+  const leftOut: Record<string, string[]> = {
+    red: ["Azure DNS", "Azure DevOps", "Azure Digital Twins", "Azure Data Box"],
+    redis: ["Azure Digital Twins"],
+    db: [
+      "Azure Load Balancer",
+      "Azure SQL Server enabled by Azure Arc",
+      "Azure SQL Managed Instance enabled by Azure Arc",
+    ],
+    ai: ["Microsoft Entra ID (Free and Premium P1 + P2)"],
+    ip: ["Microsoft Foundry: Azure AI Personalizer"],
+    dr: ["Azure Fluid Relay", "Azure Managed Redis"],
+    "sql db": [
+      "Azure SQL Server enabled by Azure Arc",
+      "Azure SQL Managed Instance enabled by Azure Arc",
+    ],
+  };
+  for (const [search, wrong] of Object.entries(leftOut)) {
+    const got = searchNamesFor(search, names);
+    for (const name of wrong) {
+      assert.ok(names.includes(name), `${name} is not a published row`);
+      assert.ok(!got.includes(name), `${JSON.stringify(search)} lists ${name}`);
+    }
+  }
+  // A word inside one name word, and the name's words joined from the start
+  // of one of them, still match.
+  const kept: Record<string, string> = {
+    red: "Azure Red Hat OpenShift",
+    redis: "Azure Cache for Redis",
+    db: "Azure Cosmos DB",
+    ai: "Azure AI Search",
+    ip: "Azure Public IP",
+    keyvault: "Azure Key Vault",
+    cosmosdb: "Azure Cosmos DB",
+    loadbalancer: "Azure Load Balancer",
+    appservice: "Azure App Service: Web Apps",
+    devops: "Azure DevOps",
+    redhat: "Azure Red Hat OpenShift",
+    azurekeyvault: "Azure Key Vault",
+  };
+  for (const [search, name] of Object.entries(kept)) {
+    assert.ok(names.includes(name), `${name} is not a published row`);
+    const got = searchNamesFor(search, names);
+    assert.ok(got.includes(name), `${JSON.stringify(search)} lists ${got.join(", ")}`);
+  }
+});

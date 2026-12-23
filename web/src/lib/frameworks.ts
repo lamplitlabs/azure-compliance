@@ -205,11 +205,17 @@ function singularStem(word: string, minStem: number): string | undefined {
 
 /**
  * Whether a service name answers a search text: the text (any case) is part
- * of the name, or the folded text is part of the folded name, or the folded
+ * of the name, or the folded text is in the name's words, or the folded
  * text is a known alias whose target words are in the name, or the text has
  * two or more words (lower case, letters and digits only) and each of them is
- * part of the folded name, in any order and with other words left out
- * ("redis cache" finds "Azure Cache for Redis"). A plural word also counts
+ * in the name's words, in any order and with other words left out
+ * ("redis cache" finds "Azure Cache for Redis"). A folded text or word is in
+ * the name's words when it is part of one word of the name ("vault", "aul"),
+ * or when it starts the name's words joined from the start of one of them
+ * ("keyvault", "cosmosdb", "redhat"); letters that straddle two words from
+ * the middle of one do not count, so "red" leaves out "Azure DNS"
+ * (azu-RE-Dns), "db" "Azure Load Balancer" (loa-D-Balancer) and "ai"
+ * "Microsoft Entra ID" (entr-A-Id). A plural word also counts
  * as its singular (see singularStem): in a search of several words each such
  * word may match without its "s" ("key vaults" finds "Key Vault"), and a
  * one-word plural matches as its singular, alias included ("monitors" finds
@@ -238,22 +244,29 @@ export function matchesSearch(serviceName: string, search: string): boolean {
   if (name.includes(needle)) return true;
   const folded = foldSearchText(search);
   if (!folded) return false;
-  if (foldSearchText(serviceName).includes(folded)) return true;
+  const nameWords = searchWords(serviceName);
+  const nameList = nameWords.trim().split(" ");
+  // The folded name from the start of each of its words ("azurekeyvault",
+  // "keyvault", "vault"): a folded search word may run across words of the
+  // name only from the start of one of them.
+  const wordStarts = nameList.map((_, i) => nameList.slice(i).join(""));
+  const inNameWords = (word: string) =>
+    nameList.some((nameWord) => nameWord.includes(word)) ||
+    wordStarts.some((start) => start.startsWith(word));
+  if (inNameWords(folded)) return true;
   const target = FOLDED_ALIASES.get(folded);
   if (target !== undefined && searchWords(serviceName).includes(target)) {
     return true;
   }
   const words = searchWords(search).trim().split(" ");
   const foldedName = foldSearchText(serviceName);
-  const nameWords = searchWords(serviceName);
-  const nameList = nameWords.trim().split(" ");
   const isTypoOfNameWord = (word: string) =>
     nameList.some((nameWord) => isOneTypoFrom(word, nameWord));
   if (words.length < 2) {
     if (isTypoOfNameWord(words[0])) return true;
     const stem = singularStem(folded, 4);
     if (stem === undefined) return false;
-    if (foldedName.includes(stem)) return true;
+    if (inNameWords(stem)) return true;
     const stemTarget = FOLDED_ALIASES.get(stem);
     return stemTarget !== undefined && nameWords.includes(stemTarget);
   }
@@ -268,18 +281,17 @@ export function matchesSearch(serviceName: string, search: string): boolean {
   const rest = words.filter((word) => !leftOutBrand(word));
   if (rest.length === words.length) {
     return words.every((word) => {
-      if (foldedName.includes(word)) return true;
+      if (inNameWords(word)) return true;
       const stem = singularStem(word, 3);
-      if (stem !== undefined && foldedName.includes(stem)) return true;
+      if (stem !== undefined && inNameWords(stem)) return true;
       return (
         isAliasOfName(word) || isAliasOfName(stem) || isTypoOfNameWord(word)
       );
     });
   }
   if (rest.length === 0) return false;
-  // The folded name from the start of each of its words: a remaining word
-  // must begin one of them ("devops", "keyvault" and "key" all do).
-  const wordStarts = nameList.map((_, i) => nameList.slice(i).join(""));
+  // A remaining word must begin one of the word starts ("devops",
+  // "keyvault" and "key" all do).
   const startsAWord = (word: string | undefined) =>
     word !== undefined && wordStarts.some((start) => start.startsWith(word));
   return rest.every((word) => {
