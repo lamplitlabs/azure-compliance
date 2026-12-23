@@ -713,3 +713,55 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-finds-service-by-resource-type-name'"`); run its
   inner `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-short-word-stays-in-its-words
+
+- Added: 2026-12-23, RSI sitting 18, at b4c2fbc (job-20261223T064405Z-1a1b1c).
+- Measures: precision of the search, which every earlier search fixture left
+  unscored (they ask "is the right row listed?", never "is a wrong row
+  listed?"). `matchesSearch` in `web/src/lib/frameworks.ts` compares the
+  folded search with the folded name, the name with every space and sign
+  removed, so a short search matches letters that straddle two words of
+  the name: "red" lists 29 rows ("Azure DNS" is azu-RE-Dns, "Azure DevOps"
+  azu-RE-Devops), "redis" lists "Azure Digital Twins" (its stem "redi" is
+  azu-RE-DIgital), "db" lists "Azure Load Balancer" (loa-D-Balancer), "ai"
+  lists "Microsoft Entra ID" (entr-A-Id), "ip" lists "Azure AI Personalizer"
+  (a-I-Personalizer), "dr" lists "Azure Fluid Relay".
+- Request: 33 checks. 21 say a search must NOT list a row: "redis" (Azure
+  Digital Twins); "db" (Azure Load Balancer, Azure SQL Server enabled by
+  Azure Arc, Azure SQL Managed Instance enabled by Azure Arc); "ai"
+  (Microsoft Entra ID); "ip" (Azure AI Personalizer); "red" (Azure Data Box,
+  Azure DNS, Azure DevOps, Azure Digital Twins); "pim" (Azure API
+  Management); "adb" (Azure Load Balancer); "ado" (Microsoft Entra Domain
+  Services); "eh" (Azure HDInsight, Azure Health Bot); "sf" (Azure
+  Kubernetes Fleet Manager); "dr" (Azure Fluid Relay, Azure Managed Redis);
+  "ase" (Azure Health Data Services); "sql db" (both Arc SQL rows). 12 guard
+  the matches a fix must keep: "redis" (Azure Cache for Redis, Azure Managed
+  Redis), "db" (Azure Cosmos DB), "ai" (Azure AI Search), "ip" (Azure Public
+  IP), "red" (Azure Red Hat OpenShift), and the joined spellings "keyvault",
+  "cosmosdb", "loadbalancer", "appservice", "devops", "redhat".
+- Scorer: loads `filterServices` and `visibleFrameworks` from
+  `web/src/lib/frameworks.ts` through `web/scripts/register-ts-test-hooks.mjs`
+  with mise node@22.18.0 (no node_modules needed), runs each search over
+  `data/azure-compliance.json` in the Azure cloud with every filter off, and
+  counts a miss for each wrong row listed, each kept row not listed, and each
+  named row no longer published. Unreadable data or a `frameworks.ts` that
+  does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.3226, raw 21 (all 21 "must not list" checks fail, all 12 kept
+  matches hold). `hive evolve measure --ref HEAD --fixture
+  behaviour-search-short-word-stays-in-its-words` read 0.3226, held-out 6 of
+  6 at 1.0.
+- Range: a prototype that tests a folded search word against each name word
+  and against the joined words from a word start (instead of anywhere in the
+  whole folded name), in the three places `matchesSearch` calls
+  `foldedName.includes`, scored raw 0 (1.0000), kept every other enabled
+  search fixture at 1.0000 and passed `npm test` in `web` (36 of 36).
+  Checked under `env -i HOME=$HOME PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 21).
+- Limit: the rows are fixed in the scorer. A sync that renames or drops one
+  of them counts as a miss; then disable the fixture and add it again under
+  a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-short-word-stays-in-its-words'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
