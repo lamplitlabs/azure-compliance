@@ -370,10 +370,88 @@ const SCOPE_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * A service name's own words, folded: the name without its leading group
+ * ("Azure Storage: Files" -> "Files"), without a trailing parenthetical
+ * ("Azure Virtual Machines (incl. Reserved Instances)" -> "Azure Virtual
+ * Machines") and without the brand words "azure" and "microsoft", so
+ * "Microsoft Entra ID (Free and Premium P1 + P2)" reads "entraid".
+ */
+function ownNameKey(serviceName: string): string {
+  let name = serviceName.replace(/^[^:]*:\s*/, "");
+  // Drop one trailing parenthetical, nested ones inside it included.
+  if (name.trimEnd().endsWith(")")) {
+    let depth = 0;
+    const end = name.trimEnd().length - 1;
+    for (let i = end; i >= 0; i--) {
+      if (name[i] === ")") depth++;
+      else if (name[i] === "(") depth--;
+      if (depth === 0) {
+        name = name.slice(0, i);
+        break;
+      }
+    }
+  }
+  return withoutBrandWords(name);
+}
+
+/** The folded words of a text with the brand words left out. */
+function withoutBrandWords(text: string): string {
+  return searchWords(text)
+    .trim()
+    .split(" ")
+    .filter((word) => !BRAND_WORDS.has(word))
+    .join("");
+}
+
+/**
+ * The folded texts a search may name a service by: its words without the
+ * brand words, the same with each plural word read as its singular (see
+ * singularStem), and the own words of the alias target either of those or
+ * the whole search resolves to ("azure ad" -> "entraid", "vnets" ->
+ * "virtualnetwork").
+ */
+function namedKeys(search: string): string[] {
+  const words = searchWords(search)
+    .trim()
+    .split(" ")
+    .filter((word) => word && !BRAND_WORDS.has(word));
+  if (words.length === 0) return [];
+  const plain = words.join("");
+  const singular = words
+    .map((word) => singularStem(word, words.length > 1 ? 3 : 4) ?? word)
+    .join("");
+  const keys = new Set([plain, singular]);
+  for (const text of [foldSearchText(search), plain, singular]) {
+    const target = FOLDED_ALIASES.get(text);
+    if (target !== undefined) keys.add(withoutBrandWords(target));
+  }
+  keys.delete("");
+  return [...keys];
+}
+
+/**
+ * How closely a service name is the service a search names: 0 when the
+ * search folds to the name's own words (see ownNameKey and namedKeys), 1 when
+ * it starts them, 2 otherwise.
+ */
+function namedRank(serviceName: string, keys: string[]): number {
+  const own = ownNameKey(serviceName);
+  if (keys.includes(own)) return 0;
+  if (keys.some((key) => own.startsWith(key))) return 1;
+  return 2;
+}
+
+/**
  * The services the matrix lists, counts and exports: those whose name answers
  * the search text (see matchesSearch), and, for a compliance filter other than "all",
  * whose count of covered frameworks among the visible ones in this cloud is
  * all of them ("compliant"), some but not all ("partial") or none ("none").
+ * A search lists the service it names first: the rows whose own words are
+ * the search (brand words, plurals and aliases aside), then the rows whose
+ * own words start with it, then the rest, each group in data order, so
+ * "virtual network" lists Azure Virtual Network ahead of Azure NAT Gateway
+ * "(formerly Virtual Network Address Translation (NAT))" and "azure ad"
+ * Microsoft Entra ID ahead of Azure Advisor. No search keeps data order.
  */
 export function filterServices(
   services: ServiceEntry[],
@@ -382,7 +460,7 @@ export function filterServices(
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
-  return services.filter((svc) => {
+  const kept = services.filter((svc) => {
     if (!matchesSearch(svc.serviceName, search)) return false;
     if (compliance === "all") return true;
     const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
@@ -394,4 +472,10 @@ export function filterServices(
     // An unknown filter from a hand-edited link filters nothing.
     return true;
   });
+  const keys = namedKeys(search);
+  if (keys.length === 0) return kept;
+  return kept
+    .map((svc, index) => ({ svc, index, rank: namedRank(svc.serviceName, keys) }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map(({ svc }) => svc);
 }

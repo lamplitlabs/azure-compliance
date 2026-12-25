@@ -264,12 +264,13 @@ test("an abbreviation or former name lists the service it means", () => {
   const aca = searchNamesFor("aca", names);
   assert.ok(aca.includes("Azure Container Apps"), `aca lists ${aca.join(", ")}`);
   // The new aliases leave "vm" alone: its plain matches plus Virtual
-  // Machines, never the scale sets.
+  // Machines, never the scale sets (compared as sets: the service the alias
+  // names is listed first).
   const vm = searchNamesFor("vm", names);
   const plainVm = names.filter((n) => n.toLowerCase().includes("vm"));
   assert.deepEqual(
-    vm.filter((n) => !plainVm.includes(n)),
-    names.filter((n) => /\bVirtual Machines\b/.test(n) && !plainVm.includes(n))
+    vm.filter((n) => !plainVm.includes(n)).sort(),
+    names.filter((n) => /\bVirtual Machines\b/.test(n) && !plainVm.includes(n)).sort()
   );
   assert.ok(vm.includes("Azure Virtual Machines (incl. Reserved Instances)"));
   assert.ok(!vm.includes("Azure Virtual Machine Scale Sets"), `vm lists ${vm.join(", ")}`);
@@ -279,15 +280,17 @@ test("an alias adds its target to the plain matches and nothing else", () => {
   assert.deepEqual(searchNamesFor("aad"), [
     "Microsoft Entra ID (Free and Premium P1 + P2)",
   ]);
+  // The service an alias names comes first, the plain matches after it.
   assert.deepEqual(searchNamesFor("azure ad"), [
-    "Azure Advisor",
     "Microsoft Entra ID (Free and Premium P1 + P2)",
+    "Azure Advisor",
   ]);
+  // Then the names that start with the search, then the rest.
   assert.deepEqual(searchNamesFor("vm"), [
-    "Azure Arc-enabled VMWare vSphere",
     "Azure Virtual Machines (incl. Reserved Instances)",
     "Azure VM Image Builder",
     "Azure VMWare Solution",
+    "Azure Arc-enabled VMWare vSphere",
   ]);
   assert.deepEqual(searchNamesFor("vnet"), [
     "Azure Virtual Network",
@@ -300,8 +303,48 @@ test("an ordinary search lists the same rows as a plain substring match", () => 
     const plain = searchNames.filter((n) =>
       n.toLowerCase().includes(search.toLowerCase())
     );
-    assert.deepEqual(searchNamesFor(search), plain, JSON.stringify(search));
+    // The same rows; the order may put the service the search names first.
+    assert.deepEqual(
+      [...searchNamesFor(search)].sort(),
+      [...plain].sort(),
+      JSON.stringify(search)
+    );
   }
+});
+
+test("a search lists the service it names first", () => {
+  const names = publishedNames();
+  const first: Record<string, string> = {
+    "virtual network": "Azure Virtual Network",
+    "sql database": "Azure SQL Database",
+    fabric: "Microsoft Fabric",
+    "azure ad": "Microsoft Entra ID (Free and Premium P1 + P2)",
+    "virtual machines": "Azure Virtual Machines (incl. Reserved Instances)",
+    vnets: "Azure Virtual Network",
+    "microsoft key vault": "Azure Key Vault",
+    files: "Azure Files",
+  };
+  for (const [search, name] of Object.entries(first)) {
+    const got = searchNamesFor(search, names);
+    assert.equal(got[0], name, `${JSON.stringify(search)} lists ${got.join(", ")}`);
+  }
+  // Rows of the same rank keep data order: Azure Files ahead of Azure
+  // Storage: Files, both named "Files", and the rows that only mention the
+  // search after them in the order the data lists them.
+  const files = searchNamesFor("files", names);
+  assert.ok(
+    files.indexOf("Azure Files") < files.indexOf("Azure Storage: Files"),
+    files.join(", ")
+  );
+  const vnet = searchNamesFor("virtual network", names);
+  const rest = vnet.slice(2);
+  assert.deepEqual(rest, names.filter((n) => rest.includes(n)));
+  assert.equal(vnet[1], "Azure Virtual Network Manager", vnet.join(", "));
+});
+
+test("no search keeps the data order", () => {
+  assert.deepEqual(searchNamesFor(""), searchNames);
+  assert.deepEqual(searchNamesFor("azure"), searchNames.filter((n) => /azure/i.test(n)));
 });
 
 test("matchesSearch keeps a plain case-insensitive substring match", () => {

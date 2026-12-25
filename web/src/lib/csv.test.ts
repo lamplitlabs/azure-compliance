@@ -143,11 +143,13 @@ test("toCsv exports only the rows the search and compliance filters leave", () =
   const frameworks = visibleFrameworks("azure", "germanyC5");
   assert.deepEqual(frameworks, ["germanyC5"]);
   const rows = filterServices(matrix, "STORAGE", "azure", "compliant", frameworks);
+  // The export follows the on-screen order: the row whose name starts with
+  // the search comes ahead of the one that only mentions it.
   assert.equal(
     toCsv(rows, frameworks, "azure"),
     "Service,Cloud,Germany C5\r\n" +
-      "Azure Blob Storage,Azure,Yes\r\n" +
-      '"Storage, ""Archive"" tier",Azure,Yes\r\n'
+      '"Storage, ""Archive"" tier",Azure,Yes\r\n' +
+      "Azure Blob Storage,Azure,Yes\r\n"
   );
   const none = filterServices(matrix, "storage", "azure", "none", frameworks);
   assert.equal(toCsv(none, frameworks, "azure"), "Service,Cloud,Germany C5\r\nAzure Files Storage,Azure,No\r\n");
