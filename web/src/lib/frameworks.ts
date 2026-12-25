@@ -431,12 +431,17 @@ function namedKeys(search: string): string[] {
 
 /**
  * How closely a service name is the service a search names: 0 when the
- * search folds to the name's own words (see ownNameKey and namedKeys), 1 when
- * it starts them, 2 otherwise.
+ * search folds to the name's own words (see ownNameKey and namedKeys) or to
+ * its whole name, leading group included ("Azure App Service: Web Apps"
+ * names Web Apps, not Static Web Apps listed before it), 1 when it starts
+ * its own words, 2 otherwise.
  */
 function namedRank(serviceName: string, keys: string[]): number {
   const own = ownNameKey(serviceName);
   if (keys.includes(own)) return 0;
+  // The whole name with its group's colon read as a space, so ownNameKey
+  // keeps the group's words and still drops the parenthetical and brands.
+  if (keys.includes(ownNameKey(serviceName.replace(/:/g, " ")))) return 0;
   if (keys.some((key) => own.startsWith(key))) return 1;
   return 2;
 }
