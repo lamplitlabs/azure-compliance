@@ -11,7 +11,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { DATA_URL } from "@/lib/constants";
 
 const SITE_URL = "https://azure-compliance.lamplitlabs.com";
 const JSON_URL = `${SITE_URL}/data/azure-compliance.json`;
@@ -21,7 +20,7 @@ interface CodeBlockProps {
   language?: string;
 }
 
-function CodeBlock({ code, language = "bash" }: CodeBlockProps) {
+function CodeBlock({ code }: CodeBlockProps) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = () => {
