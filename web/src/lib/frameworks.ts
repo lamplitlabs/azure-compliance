@@ -423,6 +423,37 @@ function searchedService(search: string): { service: string; named: string } {
   return { service: service || named || search, named: named || search };
 }
 
+/** Words of a question about a service (see withoutQuestionWords). */
+const QUESTION_WORDS: ReadonlySet<string> = new Set([
+  "is", "does", "which", "are", "compliant", "certified", "support",
+]);
+
+/**
+ * A question read as the service it asks about: the search without its
+ * QUESTION_WORDS ("is key vault hipaa compliant" reads "key vault hipaa").
+ * Undefined when it holds none of them, or when what is left names no service:
+ * nothing, or only frameworks, clouds, brand words and the word "service"
+ * ("which services are hipaa compliant" asks about every row, not about the
+ * rows with "Service" in their name).
+ */
+function withoutQuestionWords(search: string): string | undefined {
+  const words = searchWords(search).trim().split(" ");
+  const left = words.filter((word) => !QUESTION_WORDS.has(word));
+  if (left.length === words.length) return undefined;
+  const text = left.join(" ");
+  const namesService = searchWords(searchedService(text).service)
+    .trim()
+    .split(" ")
+    .some(
+      (word) =>
+        word &&
+        !SCOPE_WORDS.has(word) &&
+        !BRAND_WORDS.has(word) &&
+        !/^services?$/.test(word)
+    );
+  return namesService ? text : undefined;
+}
+
 /**
  * The words of a search without its framework words and the numbers and
  * "type" that follow one (see searchedService).
@@ -452,10 +483,10 @@ const LIST_SEPARATOR = /[,;&+/]|\b(?:and|or)\b/i;
 
 /**
  * Whether a part of a list of services names a service, rather than only a
- * framework, a cloud, a brand or a number: "key vault, cosmos db, azure
- * government" asks for two services, not for every "azure" row, and the "2"
- * and "3" of "SOC 1/2/3" are no services. "attestation" counts as Microsoft
- * Azure Attestation unless a framework is named with it ("CSA STAR
+ * framework, a cloud, a brand, a question word or a number: "key vault, cosmos
+ * db, azure government" asks for two services, not for every "azure" row, and
+ * the "2" and "3" of "SOC 1/2/3" are no services. "attestation" counts as
+ * Microsoft Azure Attestation unless a framework is named with it ("CSA STAR
  * Attestation").
  */
 function namesAService(part: string): boolean {
@@ -469,6 +500,7 @@ function namesAService(part: string): boolean {
       !(
         SCOPE_WORDS.has(word) ||
         BRAND_WORDS.has(word) ||
+        QUESTION_WORDS.has(word) ||
         /^[0-9]*$/.test(word)
       )
   );
@@ -563,14 +595,18 @@ function namedRank(serviceName: string, keys: string[]): number {
  * "(formerly Virtual Network Address Translation (NAT))" and "azure ad"
  * Microsoft Entra ID ahead of Azure Advisor. A framework or cloud named beside
  * the service changes neither the rows nor their order (see searchedService).
+ * A search that is in no published name is read again without its question
+ * words (see withoutQuestionWords), so "is key vault hipaa compliant" lists
+ * what "key vault hipaa" does.
  * No search keeps data order.
  *
  * A search that finds no service at all, whatever the compliance filter, is
  * read as a list of services: it is split at , ; & + / and at the words "and"
  * and "or", and lists the rows of each part in the order typed, each row once
  * ("key vault, cosmos db", "aks and acr"). Each part is a search of its own,
- * so aliases, plurals and framework words work inside it; a part that names no
- * service (see namesAService) adds nothing. A name that holds a separator
+ * so aliases, plurals, framework words and question words work inside it ("is
+ * key vault, cosmos db compliant" lists both); a part that names no service
+ * (see namesAService) adds nothing. A name that holds a separator
  * ("quota+ usage") is found whole and never split, and a service that only the
  * compliance filter hides stays hidden.
  */
@@ -581,18 +617,34 @@ export function filterServices(
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
-  const rowsOf = (text: string, filter: ComplianceFilter) =>
-    filterByOneSearch(services, text, cloud, filter, frameworks);
-  const whole = rowsOf(search, compliance);
-  if (whole.length > 0) return whole;
+  const finds = (text: string) => {
+    const { service } = searchedService(text);
+    return services.some((svc) => matchesText(svc.serviceName, service));
+  };
+  const rowsOf = (text: string) =>
+    filterByOneSearch(services, text, cloud, compliance, frameworks);
+  const whole = answeredReading(search, finds);
+  if (whole !== undefined) return rowsOf(whole);
   const parts = search.split(LIST_SEPARATOR).filter((part) => part.trim());
-  if (parts.length < 2) return whole;
-  if (compliance !== "all" && rowsOf(search, "all").length > 0) return whole;
-  return [
-    ...new Set(
-      parts.filter(namesAService).flatMap((part) => rowsOf(part, compliance))
-    ),
-  ];
+  if (parts.length < 2) return [];
+  const rows = parts.filter(namesAService).flatMap((part) => {
+    const reading = answeredReading(part, finds);
+    return reading === undefined ? [] : rowsOf(reading);
+  });
+  return [...new Set(rows)];
+}
+
+/**
+ * The reading of a search that finds a service: the search as typed, else the
+ * search without its question words (see withoutQuestionWords), else undefined.
+ */
+function answeredReading(
+  search: string,
+  finds: (text: string) => boolean
+): string | undefined {
+  if (finds(search)) return search;
+  const asked = withoutQuestionWords(search);
+  return asked !== undefined && finds(asked) ? asked : undefined;
 }
 
 /** The rows of filterServices for a search read as one service's name. */
