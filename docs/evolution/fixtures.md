@@ -765,3 +765,51 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-short-word-stays-in-its-words'"`); run its inner
   `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-lists-named-service-first
+
+- Added: 2026-12-25, RSI sitting 19, at f97c381 (job-20261225T063220Z-6feec7).
+- Measures: the order of the search results, which every earlier search
+  fixture left unscored (they ask whether the right row is listed among 10
+  or 25, not where). `filterServices` in `web/src/lib/frameworks.ts` keeps
+  the data's alphabetical order, so the service a person names often sits
+  below rows that only mention it: "virtual network" lists "Azure NAT
+  Gateway (formerly Virtual Network Address Translation (NAT))" first, "sql
+  database" lists "Azure Database for MySQL" and "Azure Database for
+  PostgreSQL" before "Azure SQL Database", "virtual machines" lists the Arc
+  System Center VMM row and the SQL Server on VMs row first, "fabric" lists
+  "Azure Healthcare Data Solutions in Microsoft Fabric" first, "azure ad"
+  lists "Azure Advisor" first and Entra ID sixth. A person who looks at the
+  first row reads the wrong service's certifications.
+- Request: 30 searches, each naming the service that must be listed first
+  in the Azure cloud with every filter off. 20 fail at HEAD (virtual
+  machines, vm/vms, virtual network, vnet/vnets, network security group,
+  route table, virtual network gateway, sql database, azure active
+  directory, azure ad, fabric, azure stack hci, each with its "azure"
+  variant where listed); 10 guard what already holds and must stay first:
+  monitor, key vault, aks, kubernetes service, firewall, functions, event
+  hubs, front door, files, sentinel.
+- Scorer: loads `filterServices` and `visibleFrameworks` from
+  `web/src/lib/frameworks.ts` through `web/scripts/register-ts-test-hooks.mjs`
+  with mise node@22.18.0 (no node_modules needed), and counts a miss when
+  the named service is not the first row, when the search lists more than
+  25 rows, or when the named service is no longer published (a name or a
+  name followed by " (" or ": " counts as it). Unreadable data or a
+  `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.3333, raw 20. Checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 20).
+- Range: a prototype that sorts the kept rows, stable, by a rank (0 when the
+  search, with azure/microsoft words, a plural or an alias folded away,
+  equals the name's own words without its "Group:" prefix and parenthetical;
+  1 when it starts them; 2 otherwise) scored raw 0 (1.0000). It failed four
+  `npm test` cases in `web` that compare a search's rows with a list in data
+  order (toCsv rows, alias additions, plain substring match), so a fix must
+  update those to say what order it promises.
+- Limit: the rows are fixed in the scorer. A sync that renames or drops one
+  of them counts as a miss; then disable the fixture and add it again under
+  a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-lists-named-service-first'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
