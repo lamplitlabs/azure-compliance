@@ -43,6 +43,8 @@ The compliance data covers **17 frameworks** across **2 clouds** (Azure, Azure G
 | Singapore MTCS Level 3 | `singaporeMtcsLevel3` |
 | Spain ENS High | `spainEnsHigh` |
 
+A search that names a framework ("key vault hipaa") shows that framework's column until one is picked in the framework menu. A picked framework is kept in the link (`?report=hipaaBaa`).
+
 ## Disclaimer
 
 This data reflects Microsoft's platform-level compliance attestation scope as published in the official audit reports obtained from the Service Trust Portal. It does **not** constitute a compliance certification for any customer workload. Customers must independently assess their own control implementations. Always refer to the [Microsoft Service Trust Portal](https://servicetrust.microsoft.com) for the most current and authoritative compliance information.
