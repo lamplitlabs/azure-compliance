@@ -240,7 +240,8 @@ function singularStem(word: string, minStem: number): string | undefined {
  * of nothing. A framework's version or type number goes with it, and what is
  * left is matched as if it had been typed alone, alias included (see
  * searchedService): "storage account soc 2 type 2" finds what "storage
- * account" does.
+ * account" does. The "is" of a question is left out too, so "is azure storage
+ * hipaa compliant" finds what "azure storage" does.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
   return matchesText(serviceName, searchedService(search).service);
@@ -388,6 +389,21 @@ const SCOPE_WORDS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * A search without the "is" of a question ("is azure storage hipaa
+ * compliant"). No published service name holds "is" as a word, so in a search
+ * of several words it could only match inside one ("D-is-covery", "D-is-ks")
+ * and hide the rows the person asks about. A search of "is" alone, or without
+ * the word, comes back as typed.
+ */
+function withoutQuestionWord(search: string): string {
+  const words = searchWords(search).trim().split(" ");
+  const kept = words.filter((word) => word !== "is");
+  return kept.length === 0 || kept.length === words.length
+    ? search
+    : kept.join(" ");
+}
+
+/**
  * The service a search names once its frameworks and clouds are left out.
  * `service` is the text to match: the search without its SCOPE_WORDS and
  * without the numbers and "type" that follow a framework word ("key vault soc
@@ -396,9 +412,11 @@ const SCOPE_WORDS: ReadonlySet<string> = new Set([
  * the frameworks only, so "azure attestation soc 2" still names Azure
  * Attestation. When nothing but scope words is typed, `service` is `named`, or
  * the search itself when that is empty too. A search without a scope word
- * comes back as typed.
+ * comes back as typed. The "is" of a question goes first (see
+ * withoutQuestionWord).
  */
-function searchedService(search: string): { service: string; named: string } {
+function searchedService(question: string): { service: string; named: string } {
+  const search = withoutQuestionWord(question);
   const typed = searchWords(search).trim();
   if (!typed.split(" ").some((word) => SCOPE_WORDS.has(word))) {
     return { service: search, named: search };
