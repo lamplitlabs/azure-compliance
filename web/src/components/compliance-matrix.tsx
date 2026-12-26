@@ -38,10 +38,12 @@ import {
 import {
   cloudFrameworks,
   cloudSource,
-  effectiveReport,
+  columnNames,
+  columnsFileKey,
+  columnsNote,
   filterServices,
+  shownColumns,
   unauditedFrameworks,
-  visibleFrameworks as frameworksShown,
 } from "@/lib/frameworks";
 import { csvFileName, downloadCsv, toCsv } from "@/lib/csv";
 
@@ -83,7 +85,7 @@ function getInitialFilters() {
     return {
       search: "",
       cloud: "azure" as CloudToggle,
-      report: "germanyC5" as ReportFilter,
+      report: null as ReportFilter | null,
       compliance: "all" as ComplianceFilter,
     };
   }
@@ -95,7 +97,7 @@ function getInitialFilters() {
     cloud: (cloud === "gov" ? "gov" : "azure") as CloudToggle,
     report: (report && (report === "all" || FRAMEWORK_KEYS.includes(report as FrameworkKey))
       ? report
-      : "germanyC5") as ReportFilter,
+      : null) as ReportFilter | null,
     compliance: (params.get("compliance") as ComplianceFilter) || "all",
   };
 }
@@ -104,14 +106,16 @@ function getInitialFilters() {
 function updateQueryParams(filters: {
   search: string;
   cloud: string;
-  report: string;
+  report: string | null;
   compliance: string;
 }) {
   if (typeof window === "undefined") return;
   const params = new URLSearchParams();
   if (filters.search) params.set("q", filters.search);
   if (filters.cloud !== "azure") params.set("cloud", filters.cloud);
-  if (filters.report !== "germanyC5") params.set("report", filters.report);
+  // A picked Germany C5 is written too, so a reload or a shared link keeps it
+  // when the search names another framework.
+  if (filters.report !== null) params.set("report", filters.report);
   if (filters.compliance !== "all")
     params.set("compliance", filters.compliance);
 
@@ -131,7 +135,9 @@ export function ComplianceMatrix() {
   const initial = useMemo(() => getInitialFilters(), []);
   const [search, setSearch] = useState(initial.search);
   const [cloudToggle, setCloudToggle] = useState<CloudToggle>(initial.cloud);
-  const [reportFilter, setReportFilter] = useState<ReportFilter>(
+  // The framework picked in the menu or set by the link; null until then, when
+  // the columns follow the frameworks the search names.
+  const [pickedReport, setPickedReport] = useState<ReportFilter | null>(
     initial.report
   );
   const [complianceFilter, setComplianceFilter] = useState<ComplianceFilter>(
@@ -145,17 +151,17 @@ export function ComplianceMatrix() {
     updateQueryParams({
       search: debouncedSearch,
       cloud: cloudToggle,
-      report: reportFilter,
+      report: pickedReport,
       compliance: complianceFilter,
     });
-  }, [debouncedSearch, cloudToggle, reportFilter, complianceFilter]);
+  }, [debouncedSearch, cloudToggle, pickedReport, complianceFilter]);
 
   // Auto-scroll to matrix section if query params are present
   useEffect(() => {
     if (
       initial.search ||
       initial.cloud !== "azure" ||
-      initial.report !== "germanyC5" ||
+      initial.report !== null ||
       initial.compliance !== "all"
     ) {
       setTimeout(() => {
@@ -193,11 +199,18 @@ export function ComplianceMatrix() {
   // Determine which framework columns to show: only the frameworks the source
   // audits in this cloud (Appendix A for Azure, Appendix B for Azure
   // Government), and a framework it does not audit falls back to all of those.
-  const activeReport = effectiveReport(cloudToggle, reportFilter);
-  const visibleFrameworks = useMemo<FrameworkKey[]>(
-    () => frameworksShown(cloudToggle, reportFilter),
-    [cloudToggle, reportFilter]
+  const shown = useMemo(
+    () => shownColumns(cloudToggle, pickedReport, debouncedSearch),
+    [cloudToggle, pickedReport, debouncedSearch]
   );
+  const visibleFrameworks = shown.frameworks;
+  const note = columnsNote(cloudToggle, shown);
+  const menuLabel = (value: string) =>
+    value === "all"
+      ? "All Frameworks"
+      : value === "searched"
+        ? `Searched: ${columnNames(visibleFrameworks)}`
+        : FRAMEWORK_FULL_NAMES[value as FrameworkKey];
   const unaudited = unauditedFrameworks(cloudToggle);
   const source = cloudSource(cloudToggle);
 
@@ -222,9 +235,9 @@ export function ComplianceMatrix() {
   const exportCsv = useCallback(() => {
     downloadCsv(
       toCsv(filteredServices, visibleFrameworks, cloudToggle),
-      csvFileName(cloudToggle, activeReport)
+      csvFileName(cloudToggle, columnsFileKey(shown))
     );
-  }, [filteredServices, visibleFrameworks, cloudToggle, activeReport]);
+  }, [filteredServices, visibleFrameworks, cloudToggle, shown]);
 
   const lastCheck = data?.lastCheck || data?.generatedAt || "N/A";
   const lastSync = data?.lastSync || data?.generatedAt || "N/A";
@@ -332,17 +345,22 @@ export function ComplianceMatrix() {
           </button>
         </div>
 
-        {/* Compliance Report Selector (default: Germany C5) */}
+        {/* Compliance Report Selector: shows the framework in effect */}
         <Select
-          value={activeReport}
+          value={shown.menu}
           onValueChange={(v) => {
-            if (v !== null) setReportFilter(v as ReportFilter);
+            if (v !== null && v !== "searched") {
+              setPickedReport(v as ReportFilter);
+            }
           }}
         >
           <SelectTrigger className="w-[220px]">
-            <SelectValue placeholder="Germany C5" />
+            <SelectValue placeholder="Germany C5">{menuLabel}</SelectValue>
           </SelectTrigger>
           <SelectContent>
+            {shown.menu === "searched" && (
+              <SelectItem value="searched">{menuLabel("searched")}</SelectItem>
+            )}
             <SelectItem value="all">All Frameworks</SelectItem>
             {cloudFrameworks(cloudToggle).map((key) => (
               <SelectItem key={key} value={key}>
@@ -381,6 +399,26 @@ export function ComplianceMatrix() {
         </Select>
       </div>
 
+      {/* Which columns are shown, when the search names a framework */}
+      {note && (
+        <div
+          role="status"
+          className="mx-auto mt-3 flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 text-sm"
+        >
+          <p>{note.text}</p>
+          {note.switchTo && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-auto min-h-7 max-w-full whitespace-normal text-left"
+              onClick={() => setPickedReport(null)}
+            >
+              Show {note.switchTo}
+            </Button>
+          )}
+        </div>
+      )}
+
       {/* Stats */}
       {data && (
         <div className="mx-auto mt-3 flex w-full max-w-7xl flex-wrap gap-4 px-4 text-sm text-muted-foreground sm:gap-6">
@@ -416,9 +454,9 @@ export function ComplianceMatrix() {
       {/* Source note: the frameworks this cloud's appendix has no column for */}
       {data && unaudited.length > 0 && (
         <p className="mx-auto mt-2 w-full max-w-7xl px-4 text-xs text-muted-foreground">
-          {reportFilter !== activeReport && (
+          {pickedReport !== null && pickedReport !== shown.menu && (
             <>
-              {FRAMEWORK_FULL_NAMES[reportFilter as FrameworkKey]} is not
+              {FRAMEWORK_FULL_NAMES[pickedReport as FrameworkKey]} is not
               audited for {source.name}, so all audited frameworks are
               shown.{" "}
             </>
