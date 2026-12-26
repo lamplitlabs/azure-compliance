@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { Search, Check, Minus, Share2, Download } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +30,6 @@ import {
 } from "@/components/ui/select";
 import {
   type AzureComplianceReport,
-  type CloudToggle,
   type ComplianceFilter,
   type FrameworkKey,
   type ReportFilter,
@@ -46,6 +51,12 @@ import {
   unauditedFrameworks,
 } from "@/lib/frameworks";
 import { csvFileName, downloadCsv, toCsv } from "@/lib/csv";
+import {
+  DEFAULT_FILTERS,
+  filtersToQuery,
+  parseFilters,
+  type UrlFilters,
+} from "@/lib/url-filters";
 
 function formatDateTime(dateStr: string | undefined): string {
   if (!dateStr || dateStr === "N/A") return "N/A";
@@ -70,60 +81,35 @@ function formatDateTime(dateStr: string | undefined): string {
   }
 }
 
-function useDebounce<T>(value: T, delay: number): T {
+/** The value once it has held for delay ms, and a setter to apply one at once. */
+function useDebounce<T>(value: T, delay: number) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value), delay);
     return () => clearTimeout(timer);
   }, [value, delay]);
-  return debounced;
-}
-
-/** Read initial filter values from URL query parameters (works on GitHub Pages). */
-function getInitialFilters() {
-  if (typeof window === "undefined") {
-    return {
-      search: "",
-      cloud: "azure" as CloudToggle,
-      report: null as ReportFilter | null,
-      compliance: "all" as ComplianceFilter,
-    };
-  }
-  const params = new URLSearchParams(window.location.search);
-  const cloud = params.get("cloud");
-  const report = params.get("report") || params.get("framework");
-  return {
-    search: params.get("q") || params.get("search") || "",
-    cloud: (cloud === "gov" ? "gov" : "azure") as CloudToggle,
-    report: (report && (report === "all" || FRAMEWORK_KEYS.includes(report as FrameworkKey))
-      ? report
-      : null) as ReportFilter | null,
-    compliance: (params.get("compliance") as ComplianceFilter) || "all",
-  };
+  return [debounced, setDebounced] as const;
 }
 
 /** Update URL query parameters without reloading the page. */
-function updateQueryParams(filters: {
-  search: string;
-  cloud: string;
-  report: string | null;
-  compliance: string;
-}) {
+function updateQueryParams(filters: UrlFilters) {
   if (typeof window === "undefined") return;
-  const params = new URLSearchParams();
-  if (filters.search) params.set("q", filters.search);
-  if (filters.cloud !== "azure") params.set("cloud", filters.cloud);
-  // A picked Germany C5 is written too, so a reload or a shared link keeps it
-  // when the search names another framework.
-  if (filters.report !== null) params.set("report", filters.report);
-  if (filters.compliance !== "all")
-    params.set("compliance", filters.compliance);
-
-  const qs = params.toString();
+  const qs = filtersToQuery(filters);
   const newUrl = qs
     ? `${window.location.pathname}?${qs}`
     : window.location.pathname;
   window.history.replaceState(null, "", newUrl);
+}
+
+const subscribeNothing = () => () => {};
+
+/** False in the static export and while React hydrates it, true afterwards. */
+function useHydrated() {
+  return useSyncExternalStore(
+    subscribeNothing,
+    () => true,
+    () => false
+  );
 }
 
 export function ComplianceMatrix() {
@@ -132,45 +118,51 @@ export function ComplianceMatrix() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const initial = useMemo(() => getInitialFilters(), []);
-  const [search, setSearch] = useState(initial.search);
-  const [cloudToggle, setCloudToggle] = useState<CloudToggle>(initial.cloud);
+  // The static export is built without a query, so the first render uses the
+  // defaults and the link's filters are applied once the page has hydrated.
+  const [search, setSearch] = useState(DEFAULT_FILTERS.search);
+  const [cloudToggle, setCloudToggle] = useState(DEFAULT_FILTERS.cloud);
   // The framework picked in the menu or set by the link; null until then, when
   // the columns follow the frameworks the search names.
-  const [pickedReport, setPickedReport] = useState<ReportFilter | null>(
-    initial.report
+  const [pickedReport, setPickedReport] = useState(DEFAULT_FILTERS.report);
+  const [complianceFilter, setComplianceFilter] = useState(
+    DEFAULT_FILTERS.compliance
   );
-  const [complianceFilter, setComplianceFilter] = useState<ComplianceFilter>(
-    initial.compliance
-  );
+  const [debouncedSearch, setDebouncedSearch] = useDebounce(search, 200);
 
-  const debouncedSearch = useDebounce(search, 200);
+  const hydrated = useHydrated();
+  const [linked, setLinked] = useState<UrlFilters | null>(null);
+  if (hydrated && linked === null) {
+    const filters = parseFilters(window.location.search);
+    setLinked(filters);
+    setSearch(filters.search);
+    setDebouncedSearch(filters.search);
+    setCloudToggle(filters.cloud);
+    setPickedReport(filters.report);
+    setComplianceFilter(filters.compliance);
+  }
 
-  // Sync filters to URL query params
+  // Sync filters to URL query params, once the link's own have been read
   useEffect(() => {
+    if (linked === null) return;
     updateQueryParams({
       search: debouncedSearch,
       cloud: cloudToggle,
       report: pickedReport,
       compliance: complianceFilter,
     });
-  }, [debouncedSearch, cloudToggle, pickedReport, complianceFilter]);
+  }, [linked, debouncedSearch, cloudToggle, pickedReport, complianceFilter]);
 
   // Auto-scroll to matrix section if query params are present
   useEffect(() => {
-    if (
-      initial.search ||
-      initial.cloud !== "azure" ||
-      initial.report !== null ||
-      initial.compliance !== "all"
-    ) {
+    if (linked !== null && filtersToQuery(linked) !== "") {
       setTimeout(() => {
         document
           .getElementById("compliance-matrix")
           ?.scrollIntoView({ behavior: "smooth" });
       }, 300);
     }
-  }, [initial]);
+  }, [linked]);
 
   const copyShareLink = useCallback(() => {
     const url = window.location.href;
