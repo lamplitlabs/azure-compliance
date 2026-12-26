@@ -401,21 +401,7 @@ function searchedService(search: string): { service: string; named: string } {
   if (!typed.split(" ").some((word) => SCOPE_WORDS.has(word))) {
     return { service: search, named: search };
   }
-  const words = typed
-    // Names whose other words mean nothing on their own: K-ISMS, GSMA SAS-SM.
-    .replace(/\bk isms\b/g, "isms")
-    .replace(/\bgsma sas sm\b/g, "gsma")
-    .split(" ");
-  const kept: string[] = [];
-  let inFramework = false;
-  words.forEach((word, i) => {
-    const isQualifier =
-      /^v?[0-9]+$/.test(word) ||
-      word === "type" ||
-      (/^i{1,3}$/.test(word) && words[i - 1] === "type");
-    inFramework = FRAMEWORK_WORDS.has(word) || (inFramework && isQualifier);
-    if (!inFramework) kept.push(word);
-  });
+  const kept = wordsBesideFrameworks(search);
   const named = kept.join(" ");
   // "azure" right before a cloud word is the cloud's ("storage account azure
   // government") as long as a word other than a brand still names a service.
@@ -435,6 +421,57 @@ function searchedService(search: string): { service: string; named: string } {
     )
     .join(" ");
   return { service: service || named || search, named: named || search };
+}
+
+/**
+ * The words of a search without its framework words and the numbers and
+ * "type" that follow one (see searchedService).
+ */
+function wordsBesideFrameworks(search: string): string[] {
+  const words = searchWords(search)
+    .trim()
+    // Names whose other words mean nothing on their own: K-ISMS, GSMA SAS-SM.
+    .replace(/\bk isms\b/g, "isms")
+    .replace(/\bgsma sas sm\b/g, "gsma")
+    .split(" ");
+  const kept: string[] = [];
+  let inFramework = false;
+  words.forEach((word, i) => {
+    const isQualifier =
+      /^v?[0-9]+$/.test(word) ||
+      word === "type" ||
+      (/^i{1,3}$/.test(word) && words[i - 1] === "type");
+    inFramework = FRAMEWORK_WORDS.has(word) || (inFramework && isQualifier);
+    if (!inFramework) kept.push(word);
+  });
+  return kept;
+}
+
+/** What people type between the services of a list (see filterServices). */
+const LIST_SEPARATOR = /[,;&+/]|\b(?:and|or)\b/i;
+
+/**
+ * Whether a part of a list of services names a service, rather than only a
+ * framework, a cloud, a brand or a number: "key vault, cosmos db, azure
+ * government" asks for two services, not for every "azure" row, and the "2"
+ * and "3" of "SOC 1/2/3" are no services. "attestation" counts as Microsoft
+ * Azure Attestation unless a framework is named with it ("CSA STAR
+ * Attestation").
+ */
+function namesAService(part: string): boolean {
+  const words = wordsBesideFrameworks(part);
+  const namesFramework = searchWords(part)
+    .split(" ")
+    .some((word) => FRAMEWORK_WORDS.has(word));
+  return words.some(
+    (word) =>
+      (word === "attestation" && !namesFramework) ||
+      !(
+        SCOPE_WORDS.has(word) ||
+        BRAND_WORDS.has(word) ||
+        /^[0-9]*$/.test(word)
+      )
+  );
 }
 
 /**
@@ -527,8 +564,39 @@ function namedRank(serviceName: string, keys: string[]): number {
  * Microsoft Entra ID ahead of Azure Advisor. A framework or cloud named beside
  * the service changes neither the rows nor their order (see searchedService).
  * No search keeps data order.
+ *
+ * A search that finds no service at all, whatever the compliance filter, is
+ * read as a list of services: it is split at , ; & + / and at the words "and"
+ * and "or", and lists the rows of each part in the order typed, each row once
+ * ("key vault, cosmos db", "aks and acr"). Each part is a search of its own,
+ * so aliases, plurals and framework words work inside it; a part that names no
+ * service (see namesAService) adds nothing. A name that holds a separator
+ * ("quota+ usage") is found whole and never split, and a service that only the
+ * compliance filter hides stays hidden.
  */
 export function filterServices(
+  services: ServiceEntry[],
+  search: string,
+  cloud: CloudToggle,
+  compliance: ComplianceFilter,
+  frameworks: FrameworkKey[]
+): ServiceEntry[] {
+  const rowsOf = (text: string, filter: ComplianceFilter) =>
+    filterByOneSearch(services, text, cloud, filter, frameworks);
+  const whole = rowsOf(search, compliance);
+  if (whole.length > 0) return whole;
+  const parts = search.split(LIST_SEPARATOR).filter((part) => part.trim());
+  if (parts.length < 2) return whole;
+  if (compliance !== "all" && rowsOf(search, "all").length > 0) return whole;
+  return [
+    ...new Set(
+      parts.filter(namesAService).flatMap((part) => rowsOf(part, compliance))
+    ),
+  ];
+}
+
+/** The rows of filterServices for a search read as one service's name. */
+function filterByOneSearch(
   services: ServiceEntry[],
   search: string,
   cloud: CloudToggle,
