@@ -388,13 +388,16 @@ export function ComplianceMatrix() {
           }}
         >
           <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="All Services" />
+            <SelectValue placeholder="All Services">
+              {(value: ComplianceFilter) => COMPLIANCE_FILTER_LABELS[value]}
+            </SelectValue>
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Services</SelectItem>
-            <SelectItem value="compliant">Fully Compliant</SelectItem>
-            <SelectItem value="partial">Partially Compliant</SelectItem>
-            <SelectItem value="none">No Compliance</SelectItem>
+            {Object.entries(COMPLIANCE_FILTER_LABELS).map(([value, label]) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
           </SelectContent>
         </Select>
       </div>
@@ -569,6 +572,13 @@ export function ComplianceMatrix() {
     </div>
   );
 }
+
+const COMPLIANCE_FILTER_LABELS: Record<ComplianceFilter, string> = {
+  all: "All Services",
+  compliant: "Fully Compliant",
+  partial: "Partially Compliant",
+  none: "No Compliance",
+};
 
 function ComplianceCell({
   value,
