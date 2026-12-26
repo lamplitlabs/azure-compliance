@@ -2,7 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { csvField, csvFileName, toCsv } from "./csv";
-import { filterServices, visibleFrameworks } from "./frameworks";
+import {
+  columnsFileKey,
+  filterServices,
+  shownColumns,
+  visibleFrameworks,
+} from "./frameworks";
 import type { ComplianceFrameworks, FrameworkKey, ServiceEntry } from "@/types/compliance";
 
 const none: ComplianceFrameworks = {
@@ -172,4 +177,23 @@ test("filterServices reads the Azure Government flags for the gov cloud", () => 
     toCsv(rows, frameworks, "gov"),
     "Service,Cloud,Germany C5\r\nKey Vault,Azure Government,Yes\r\n"
   );
+});
+
+test("an export has the columns a searched framework puts on screen", () => {
+  const services = [service("Azure Key Vault", { hipaaBaa: true, pciDss: true })];
+  const exported = (search: string) => {
+    const shown = shownColumns("azure", null, search);
+    return [
+      csvFileName("azure", columnsFileKey(shown)),
+      toCsv(services, shown.frameworks, "azure"),
+    ];
+  };
+  assert.deepEqual(exported("key vault hipaa"), [
+    "azure-compliance-azure-hipaaBaa.csv",
+    "Service,Cloud,HIPAA BAA\r\nAzure Key Vault,Azure,Yes\r\n",
+  ]);
+  assert.deepEqual(exported("key vault pci"), [
+    "azure-compliance-azure-pci3ds-pciDss.csv",
+    "Service,Cloud,PCI 3DS,PCI DSS\r\nAzure Key Vault,Azure,No,Yes\r\n",
+  ]);
 });

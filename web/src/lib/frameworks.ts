@@ -7,7 +7,9 @@ import type {
 } from "@/types/compliance";
 import {
   AZURE_AUDITED_FRAMEWORKS,
+  FRAMEWORK_FULL_NAMES,
   FRAMEWORK_KEYS,
+  FRAMEWORK_LABELS,
   GOV_AUDITED_FRAMEWORKS,
 } from "@/lib/constants";
 
@@ -622,4 +624,263 @@ function filterByOneSearch(
     .map((svc, index) => ({ svc, index, rank: namedRank(svc.serviceName, keys) }))
     .sort((a, b) => a.rank - b.rank || a.index - b.index)
     .map(({ svc }) => svc);
+}
+
+/** The ISO numbers of the matrix, each with the column that holds it. */
+const ISO_COLUMNS: Readonly<Record<string, FrameworkKey>> = {
+  "27001": "iso27001_27018",
+  "27018": "iso27001_27018",
+  "27017": "iso27017",
+  "27701": "iso27701",
+  "9001": "iso9001_22301_20000",
+  "22301": "iso9001_22301_20000",
+  "20000": "iso9001_22301_20000",
+};
+
+/**
+ * Search words that name a matrix column on their own. The names that need
+ * the word after them (ISO, PCI, CSA STAR) are read in searchedFrameworks.
+ * "high", "level", "attestation" and the country names are not here: alone
+ * they name no framework ("high performance", "azure attestation").
+ */
+const COLUMN_WORDS: ReadonlyMap<string, FrameworkKey> = new Map([
+  ...Object.entries(ISO_COLUMNS),
+  ["soc", "soc1_2_3"],
+  ["soc1", "soc1_2_3"],
+  ["soc2", "soc1_2_3"],
+  ["soc3", "soc1_2_3"],
+  ["gsma", "gsmaSasSm"],
+  ["hipaa", "hipaaBaa"],
+  ["baa", "hipaaBaa"],
+  ["hitrust", "hitrust"],
+  ["kisms", "kIsms"],
+  ["3ds", "pci3ds"],
+  ["dss", "pciDss"],
+  ["irap", "australiaIrap"],
+  ["c5", "germanyC5"],
+  ["mtcs", "singaporeMtcsLevel3"],
+  ["ens", "spainEnsHigh"],
+] as [string, FrameworkKey][]);
+
+/** The FRAMEWORK_WORDS the matrix has no column for, as they are written. */
+const NO_COLUMN_WORDS: ReadonlyMap<string, string> = new Map([
+  ["fedramp", "FedRAMP"],
+  ["dod", "DoD"],
+  ["il2", "DoD IL2"],
+  ["il4", "DoD IL4"],
+  ["il5", "DoD IL5"],
+  ["il6", "DoD IL6"],
+  ["cjis", "CJIS"],
+  ["itar", "ITAR"],
+  ["nist", "NIST"],
+  ["cmmc", "CMMC"],
+  ["gdpr", "GDPR"],
+  ["ospar", "OSPAR"],
+]);
+
+/**
+ * Whether a number after "iso" is a standard the matrix has no column for
+ * ("iso 42001"), rather than a year ("iso 27001:2022"), a part ("20000-1") or
+ * a listed number still being typed ("iso 2700").
+ */
+function isOtherIsoNumber(word: string): boolean {
+  return (
+    /^[0-9]{4,}$/.test(word) &&
+    !/^(19|20)[0-9]{2}$/.test(word) &&
+    !Object.keys(ISO_COLUMNS).some((number) => number.startsWith(word))
+  );
+}
+
+/**
+ * The frameworks a search names: the matrix columns, in FRAMEWORK_KEYS order,
+ * and the names of those the matrix has no column for. A name is read as
+ * people type it ("hipaa", "pci dss", "iso27001", "SOC 2 Type II", "k-isms");
+ * a family word alone gives its columns ("iso", "pci", "csa star").
+ */
+export function searchedFrameworks(search: string): {
+  columns: FrameworkKey[];
+  noColumn: string[];
+} {
+  const words = searchWords(search)
+    .replace(/\b(?:k|korea) isms\b/g, "kisms")
+    .replace(/\biso iec\b/g, "iso")
+    .replace(/\biso(?=[0-9])/g, "iso ")
+    .replace(/\bpci(?=dss\b|3ds\b)/g, "pci ")
+    .trim()
+    .split(" ");
+  const columns = new Set<FrameworkKey>();
+  const noColumn = new Set<string>();
+  const starColumn = (word: string | undefined): FrameworkKey | undefined =>
+    /^cert(ification)?$/.test(word ?? "")
+      ? "csaStarCertification"
+      : /^attest(ation)?$/.test(word ?? "")
+        ? "csaStarAttestation"
+        : undefined;
+
+  words.forEach((word, i) => {
+    const next = words[i + 1];
+    const column = COLUMN_WORDS.get(word);
+    if (column) columns.add(column);
+    const other = NO_COLUMN_WORDS.get(word);
+    // "dod il5" is one name.
+    if (other && !(word === "dod" && /^il[2456]$/.test(next ?? ""))) {
+      noColumn.add(other);
+    }
+    if (word === "pci" && next !== "dss" && next !== "3ds") {
+      columns.add("pci3ds").add("pciDss");
+    }
+    if (word === "iso") {
+      let named = false;
+      for (let j = i + 1; /^[0-9]+$/.test(words[j] ?? ""); j++) {
+        if (isOtherIsoNumber(words[j])) noColumn.add(`ISO ${words[j]}`);
+        else if (!(words[j] in ISO_COLUMNS)) continue;
+        named = true;
+      }
+      if (!named) Object.values(ISO_COLUMNS).forEach((key) => columns.add(key));
+    }
+    if (word === "csa" || (word === "star" && words[i - 1] !== "csa")) {
+      let j = word === "csa" && next === "star" ? i + 2 : i + 1;
+      let key = starColumn(words[j]);
+      if (!key && word === "csa") {
+        columns.add("csaStarCertification").add("csaStarAttestation");
+      }
+      // "csa star certification and attestation" names both.
+      while (key) {
+        columns.add(key);
+        j += /^(and|or)$/.test(words[j + 1] ?? "") ? 2 : 1;
+        key = starColumn(words[j]);
+      }
+    }
+  });
+  return {
+    columns: FRAMEWORK_KEYS.filter((key) => columns.has(key)),
+    noColumn: [...noColumn],
+  };
+}
+
+/** The framework columns in effect, and why (see shownColumns). */
+export interface ShownColumns {
+  /** The columns the matrix shows, counts, filters by and exports. */
+  frameworks: FrameworkKey[];
+  /**
+   * What the framework menu shows: "searched" when the search names several
+   * frameworks, which no single menu entry stands for.
+   */
+  menu: ReportFilter | "searched";
+  /**
+   * Where the columns come from: the menu or a link ("picked"), the search
+   * ("search"), the audited columns in place of a searched framework this
+   * cloud does not audit ("fallback"), or neither ("default", Germany C5).
+   */
+  from: "picked" | "search" | "fallback" | "default";
+  /** The audited columns the search names, shown or not. */
+  searched: FrameworkKey[];
+  /** The frameworks the search names that this cloud does not audit. */
+  searchedUnaudited: FrameworkKey[];
+  /** The frameworks the search names that the matrix has no column for. */
+  searchedNoColumn: string[];
+}
+
+/**
+ * Chooses the framework columns: those of the framework picked in the menu or
+ * set by a link (`picked`), else those the search names, else Germany C5. A
+ * framework the cloud does not audit never becomes an all-dash column: it
+ * falls back to all audited ones (see effectiveReport), unless the search
+ * names another that is audited.
+ */
+export function shownColumns(
+  cloud: CloudToggle,
+  picked: ReportFilter | null,
+  search: string
+): ShownColumns {
+  const { columns, noColumn } = searchedFrameworks(search);
+  const audited = cloudFrameworks(cloud);
+  const searched = columns.filter((key) => audited.includes(key));
+  const rest = {
+    searched,
+    searchedUnaudited: columns.filter((key) => !audited.includes(key)),
+    searchedNoColumn: noColumn,
+  };
+  const single = (report: ReportFilter, from: ShownColumns["from"]) => ({
+    frameworks: visibleFrameworks(cloud, report),
+    menu: effectiveReport(cloud, report),
+    from,
+    ...rest,
+  });
+  if (picked !== null) return single(picked, "picked");
+  if (searched.length === 1) return single(searched[0], "search");
+  if (searched.length > 1) {
+    const menu = searched.length === audited.length ? "all" : "searched";
+    return { frameworks: searched, menu, from: "search", ...rest };
+  }
+  if (columns.length > 0) return single(columns[0], "fallback");
+  return single("germanyC5", "default");
+}
+
+/**
+ * The columns' part of an export's file name: the menu's value, or each
+ * searched column when no single menu entry stands for them.
+ */
+export function columnsFileKey(shown: ShownColumns): string {
+  return shown.menu === "searched" ? shown.frameworks.join("-") : shown.menu;
+}
+
+/** "A", "A and B", "A, B and C". */
+function listNames(names: string[]): string {
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** Framework columns by their headings: "CSA STAR Cert and CSA STAR Attest". */
+export function columnNames(frameworks: FrameworkKey[]): string {
+  return listNames(frameworks.map((key) => FRAMEWORK_LABELS[key]));
+}
+
+/**
+ * The line that says which columns are shown when the search names a
+ * framework, or null when it names none or "all" already answers it.
+ * `switchTo` names the searched columns a picked framework hides, for the
+ * button that shows them.
+ */
+export function columnsNote(
+  cloud: CloudToggle,
+  shown: ShownColumns
+): { text: string; switchTo: string | null } | null {
+  const { frameworks, menu, from, searched } = shown;
+  const text: string[] = [];
+  const hidden = searched.filter((key) => !frameworks.includes(key));
+  if (from === "search") {
+    const them = frameworks.length > 1 ? "them" : "it";
+    text.push(
+      `Showing ${columnNames(frameworks)} because your search names ${them}.`
+    );
+  }
+  if (hidden.length > 0) {
+    const also = hidden.length < searched.length ? "also " : "";
+    text.push(
+      `The column shown is ${columnNames(frameworks)}, the framework picked in the menu or set by the link. Your search ${also}names ${columnNames(hidden)}.`
+    );
+  }
+  if (shown.searchedUnaudited.length > 0) {
+    const names = shown.searchedUnaudited.map((key) => FRAMEWORK_FULL_NAMES[key]);
+    text.push(
+      `${listNames(names)} ${names.length > 1 ? "are" : "is"} not audited for ${cloudSource(cloud).name}${
+        from === "fallback" ? ", so all audited frameworks are shown" : ""
+      }.`
+    );
+  }
+  if (shown.searchedNoColumn.length > 0) {
+    text.push(
+      `The matrix has no column for ${listNames(shown.searchedNoColumn)}.`
+    );
+  }
+  if (text.length === 0) return null;
+  // A tick must not read as the answer for a framework that is not shown.
+  if (menu !== "all" && from !== "search" && hidden.length === 0) {
+    text.push(`The column shown is ${columnNames(frameworks)}.`);
+  }
+  return {
+    text: text.join(" "),
+    switchTo: hidden.length > 0 ? columnNames(searched) : null,
+  };
 }

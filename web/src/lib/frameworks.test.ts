@@ -5,11 +5,15 @@ import { readFileSync } from "node:fs";
 import {
   cloudFrameworks,
   cloudSource,
+  columnsFileKey,
+  columnsNote,
   effectiveReport,
   filterServices,
   foldSearchText,
   matchesSearch,
   SEARCH_ALIASES,
+  searchedFrameworks,
+  shownColumns,
   unauditedFrameworks,
   visibleFrameworks,
 } from "./frameworks";
@@ -778,4 +782,153 @@ test("the compliance filter hides rows of a list and never causes a split", () =
   // The filter still applies to each part of a list.
   assert.deepEqual(list("key vault, cosmos db", "compliant"), [keyVault]);
   assert.deepEqual(list("key vault, cosmos db", "none"), [cosmosDb]);
+});
+
+const isoColumns = ["iso27001_27018", "iso27017", "iso27701", "iso9001_22301_20000"];
+
+test("a search names the matrix frameworks typed in it", () => {
+  const expected: Record<string, string[]> = {
+    "key vault hipaa": ["hipaaBaa"],
+    "is key vault hipaa compliant": ["hipaaBaa"],
+    "hipaa baa": ["hipaaBaa"],
+    hitrust: ["hitrust"],
+    "PCI DSS v4.0": ["pciDss"],
+    "pci 3ds": ["pci3ds"],
+    pci: ["pci3ds", "pciDss"],
+    "key vault iso 27001": ["iso27001_27018"],
+    "ISO/IEC 27001:2022": ["iso27001_27018"],
+    iso27001: ["iso27001_27018"],
+    "iso 27017": ["iso27017"],
+    "iso 20000-1": ["iso9001_22301_20000"],
+    iso: isoColumns,
+    "iso 2700": isoColumns,
+    "SOC 2 Type II storage account": ["soc1_2_3"],
+    soc2: ["soc1_2_3"],
+    "csa star": ["csaStarCertification", "csaStarAttestation"],
+    "csa star attestation": ["csaStarAttestation"],
+    c5: ["germanyC5"],
+    irap: ["australiaIrap"],
+    mtcs: ["singaporeMtcsLevel3"],
+    "openshift ens high": ["spainEnsHigh"],
+    "k-isms": ["kIsms"],
+    "gsma sas-sm": ["gsmaSasSm"],
+    "hipaa and hitrust": ["hipaaBaa", "hitrust"],
+  };
+  for (const [search, columns] of Object.entries(expected)) {
+    assert.deepEqual(searchedFrameworks(search), { columns, noColumn: [] }, search);
+  }
+  // Every framework by its full name.
+  for (const key of FRAMEWORK_KEYS) {
+    const search = `key vault ${FRAMEWORK_FULL_NAMES[key]}`;
+    assert.deepEqual(searchedFrameworks(search).columns, [key], search);
+  }
+});
+
+test("a search without a framework names none", () => {
+  for (const search of [
+    "",
+    "key vault",
+    "azure attestation",
+    "data lake gen 2",
+    "high performance",
+    ...publishedNames(),
+  ]) {
+    assert.deepEqual(searchedFrameworks(search), { columns: [], noColumn: [] }, search);
+  }
+});
+
+test("a search names the frameworks the matrix has no column for", () => {
+  const expected: Record<string, string[]> = {
+    "key vault fedramp high": ["FedRAMP"],
+    "gdpr sql database": ["GDPR"],
+    "dod il5": ["DoD IL5"],
+    "iso 42001": ["ISO 42001"],
+  };
+  for (const [search, noColumn] of Object.entries(expected)) {
+    assert.deepEqual(searchedFrameworks(search), { columns: [], noColumn }, search);
+  }
+});
+
+test("an untouched menu follows the framework the search names", () => {
+  const hipaa = shownColumns("azure", null, "key vault hipaa");
+  assert.deepEqual(hipaa.frameworks, ["hipaaBaa"]);
+  assert.equal(hipaa.menu, "hipaaBaa");
+  assert.equal(columnsFileKey(hipaa), "hipaaBaa");
+  assert.deepEqual(columnsNote("azure", hipaa), {
+    text: "Showing HIPAA BAA because your search names it.",
+    switchTo: null,
+  });
+
+  const pci = shownColumns("azure", null, "key vault pci");
+  assert.deepEqual(pci.frameworks, ["pci3ds", "pciDss"]);
+  assert.equal(pci.menu, "searched");
+  assert.equal(columnsFileKey(pci), "pci3ds-pciDss");
+  assert.equal(
+    columnsNote("azure", pci)?.text,
+    "Showing PCI 3DS and PCI DSS because your search names them."
+  );
+});
+
+test("a search without a framework keeps Germany C5 and shows no note", () => {
+  for (const search of ["", "key vault", "azure attestation"]) {
+    const shown = shownColumns("azure", null, search);
+    assert.deepEqual(shown.frameworks, ["germanyC5"], search);
+    assert.equal(shown.menu, "germanyC5");
+    assert.equal(columnsNote("azure", shown), null);
+  }
+});
+
+test("a picked or linked framework is kept, and the note offers the searched one", () => {
+  const c5 = shownColumns("azure", "germanyC5", "key vault hipaa");
+  assert.deepEqual(c5.frameworks, ["germanyC5"]);
+  assert.equal(c5.menu, "germanyC5");
+  const note = columnsNote("azure", c5);
+  assert.match(note?.text ?? "", /^The column shown is DE C5, .* names HIPAA BAA\.$/);
+  assert.equal(note?.switchTo, "HIPAA BAA");
+
+  // One of two searched frameworks picked: the button shows both.
+  const one = shownColumns("azure", "hipaaBaa", "hipaa hitrust");
+  assert.deepEqual(one.frameworks, ["hipaaBaa"]);
+  assert.equal(columnsNote("azure", one)?.switchTo, "HIPAA BAA and HITRUST");
+
+  // The picked one is the searched one, or "all" already shows it.
+  for (const picked of ["hipaaBaa", "all"] as const) {
+    const shown = shownColumns("azure", picked, "key vault hipaa");
+    assert.deepEqual(shown.frameworks, visibleFrameworks("azure", picked));
+    assert.equal(columnsNote("azure", shown), null, picked);
+  }
+});
+
+test("a searched framework the cloud does not audit is never an all-dash column", () => {
+  const irap = shownColumns("gov", null, "key vault irap");
+  assert.deepEqual(irap.frameworks, appendixB);
+  assert.equal(irap.menu, "all");
+  assert.match(
+    columnsNote("gov", irap)?.text ?? "",
+    /IRAP is not audited for Azure Government, so all audited frameworks are shown\.$/
+  );
+
+  // Another searched framework that is audited is shown alone.
+  const both = shownColumns("gov", null, "irap c5");
+  assert.deepEqual(both.frameworks, ["germanyC5"]);
+  assert.match(columnsNote("gov", both)?.text ?? "", /IRAP is not audited/);
+
+  // A picked column stays, and the note says which one it is.
+  const picked = shownColumns("gov", "iso27017", "irap");
+  assert.deepEqual(picked.frameworks, ["iso27017"]);
+  assert.match(columnsNote("gov", picked)?.text ?? "", /The column shown is ISO 27017\.$/);
+});
+
+test("a searched framework without a column says so and names the column shown", () => {
+  const fedramp = shownColumns("azure", null, "key vault fedramp");
+  assert.deepEqual(fedramp.frameworks, ["germanyC5"]);
+  assert.deepEqual(columnsNote("azure", fedramp), {
+    text: "The matrix has no column for FedRAMP. The column shown is DE C5.",
+    switchTo: null,
+  });
+  const both = shownColumns("azure", null, "gdpr hipaa");
+  assert.equal(
+    columnsNote("azure", both)?.text,
+    "Showing HIPAA BAA because your search names it. The matrix has no column for GDPR."
+  );
 });
