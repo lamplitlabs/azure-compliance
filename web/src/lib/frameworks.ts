@@ -235,9 +235,17 @@ function singularStem(word: string, minStem: number): string | undefined {
  * (SCOPE_WORDS: "hipaa", "iso 27001", "fedramp", "gov") are left out the same
  * way, since the matrix lists frameworks as columns and clouds as a toggle,
  * never in a service name: "key vault hipaa" finds "Azure Key Vault" instead
- * of nothing, while "purview gov" still matches "Governance" as a word.
+ * of nothing. A framework's version or type number goes with it, and what is
+ * left is matched as if it had been typed alone, alias included (see
+ * searchedService): "storage account soc 2 type 2" finds what "storage
+ * account" does.
  */
 export function matchesSearch(serviceName: string, search: string): boolean {
+  return matchesText(serviceName, searchedService(search).service);
+}
+
+/** matchesSearch for a text whose framework and cloud words are already out. */
+function matchesText(serviceName: string, search: string): boolean {
   const needle = search.toLowerCase();
   if (!needle) return true;
   const name = serviceName.toLowerCase();
@@ -347,27 +355,87 @@ function isOneTypoFrom(word: string, nameWord: string): boolean {
 const BRAND_WORDS: ReadonlySet<string> = new Set(["azure", "microsoft"]);
 
 /**
- * Search words that name a framework of the matrix (or one people check
- * Azure against), a cloud, or compliance itself rather than a service, so a
- * search of several words leaves them out like a brand word (see
- * matchesSearch). No published service name holds one as a word but
- * "Microsoft Azure Attestation", which keeps matching it, since a word the
- * name holds is never left out. Bare digits ("soc 2") are not listed: "Gen 2"
- * is part of a name.
+ * Search words that name a framework of the matrix, or one people check Azure
+ * against, rather than a service (see SCOPE_WORDS). Bare digits ("soc 2") are
+ * not listed, since "Gen 2" is part of a name: searchedService leaves a number
+ * out only right after one of these words.
  */
-const SCOPE_WORDS: ReadonlySet<string> = new Set([
+const FRAMEWORK_WORDS: ReadonlySet<string> = new Set([
   // Frameworks of the matrix, as their labels split into words.
   "csa", "star", "iso", "27001", "27017", "27018", "27701", "9001", "22301",
   "20000", "soc", "soc1", "soc2", "soc3", "gsma", "hipaa", "baa", "hitrust",
-  "kisms", "isms", "pci", "dss", "3ds", "irap", "c5", "mtcs", "ens", "ospar", "high", "level", "australia", "germany", "singapore",
-  "spain", "korea",
+  "kisms", "isms", "pci", "dss", "3ds", "irap", "c5", "mtcs", "ens", "ospar",
+  "high", "level", "australia", "germany", "singapore", "spain", "korea",
   // Frameworks people check Azure against that the source has no column for.
   "fedramp", "dod", "il2", "il4", "il5", "il6", "cjis", "itar", "nist",
   "cmmc", "gdpr",
+]);
+
+/**
+ * Search words that name a framework, a cloud, or compliance itself rather
+ * than a service, so a search of several words leaves them out (see
+ * searchedService). No published service name holds one as a word but
+ * "Microsoft Azure Attestation", which a search holding "attestation" still
+ * finds and lists first.
+ */
+const SCOPE_WORDS: ReadonlySet<string> = new Set([
+  ...FRAMEWORK_WORDS,
   // Clouds, and words about compliance rather than a service.
   "gov", "government", "govcloud", "usgov", "commercial", "compliance",
   "compliant", "certification", "certified", "attestation", "audit",
 ]);
+
+/**
+ * The service a search names once its frameworks and clouds are left out.
+ * `service` is the text to match: the search without its SCOPE_WORDS and
+ * without the numbers and "type" that follow a framework word ("key vault soc
+ * 2 type 2", "key vault pci dss 4.0" and "key vault nist 800-53" all read "key
+ * vault", while "data lake gen 2 hipaa" keeps its "gen 2"). `named` leaves out
+ * the frameworks only, so "azure attestation soc 2" still names Azure
+ * Attestation. When nothing but scope words is typed, `service` is `named`, or
+ * the search itself when that is empty too. A search without a scope word
+ * comes back as typed.
+ */
+function searchedService(search: string): { service: string; named: string } {
+  const typed = searchWords(search).trim();
+  if (!typed.split(" ").some((word) => SCOPE_WORDS.has(word))) {
+    return { service: search, named: search };
+  }
+  const words = typed
+    // Names whose other words mean nothing on their own: K-ISMS, GSMA SAS-SM.
+    .replace(/\bk isms\b/g, "isms")
+    .replace(/\bgsma sas sm\b/g, "gsma")
+    .split(" ");
+  const kept: string[] = [];
+  let inFramework = false;
+  words.forEach((word, i) => {
+    const isQualifier =
+      /^v?[0-9]+$/.test(word) ||
+      word === "type" ||
+      (/^i{1,3}$/.test(word) && words[i - 1] === "type");
+    inFramework = FRAMEWORK_WORDS.has(word) || (inFramework && isQualifier);
+    if (!inFramework) kept.push(word);
+  });
+  const named = kept.join(" ");
+  // "azure" right before a cloud word is the cloud's ("storage account azure
+  // government") as long as a word other than a brand still names a service.
+  const isService = (word: string) =>
+    !SCOPE_WORDS.has(word) && !BRAND_WORDS.has(word);
+  const hasService = kept.some(isService);
+  const service = kept
+    .filter(
+      (word, i) =>
+        !SCOPE_WORDS.has(word) &&
+        !(
+          hasService &&
+          i > 0 &&
+          word === "azure" &&
+          /^(gov|government|commercial)$/.test(kept[i + 1] ?? "")
+        )
+    )
+    .join(" ");
+  return { service: service || named || search, named: named || search };
+}
 
 /**
  * A service name's own words, folded: the name without its leading group
@@ -456,7 +524,9 @@ function namedRank(serviceName: string, keys: string[]): number {
  * own words start with it, then the rest, each group in data order, so
  * "virtual network" lists Azure Virtual Network ahead of Azure NAT Gateway
  * "(formerly Virtual Network Address Translation (NAT))" and "azure ad"
- * Microsoft Entra ID ahead of Azure Advisor. No search keeps data order.
+ * Microsoft Entra ID ahead of Azure Advisor. A framework or cloud named beside
+ * the service changes neither the rows nor their order (see searchedService).
+ * No search keeps data order.
  */
 export function filterServices(
   services: ServiceEntry[],
@@ -465,8 +535,9 @@ export function filterServices(
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
+  const { service, named } = searchedService(search);
   const kept = services.filter((svc) => {
-    if (!matchesSearch(svc.serviceName, search)) return false;
+    if (!matchesText(svc.serviceName, service)) return false;
     if (compliance === "all") return true;
     const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
     const count = frameworks.filter((k) => flags[k]).length;
@@ -477,7 +548,7 @@ export function filterServices(
     // An unknown filter from a hand-edited link filters nothing.
     return true;
   });
-  const keys = namedKeys(search);
+  const keys = [...namedKeys(service), ...namedKeys(named)];
   if (keys.length === 0) return kept;
   return kept
     .map((svc, index) => ({ svc, index, rank: namedRank(svc.serviceName, keys) }))

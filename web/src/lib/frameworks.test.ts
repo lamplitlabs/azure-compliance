@@ -13,7 +13,7 @@ import {
   unauditedFrameworks,
   visibleFrameworks,
 } from "./frameworks";
-import { FRAMEWORK_KEYS } from "@/lib/constants";
+import { FRAMEWORK_FULL_NAMES, FRAMEWORK_KEYS } from "@/lib/constants";
 import type {
   ComplianceFrameworks,
   FrameworkKey,
@@ -550,6 +550,67 @@ test("framework and cloud words are left out of a several-word search", () => {
   }
   // A scope word alone is not dropped to an empty (match-all) search.
   assert.ok(searchNamesFor("hipaa key vault", names).length < names.length);
+});
+
+test("a framework or cloud beside a service lists what the service alone lists", () => {
+  const names = publishedNames();
+  const serviceAlone: Record<string, string> = {
+    "storage account fedramp": "storage account",
+    "storage account hipaa": "storage account",
+    "function app hipaa": "function app",
+    "sql database soc 2": "sql database",
+    "key vault soc 2 type 2": "key vault",
+    "key vault pci dss 4.0": "key vault",
+    "cosmos db nist 800-53": "cosmos db",
+    // The same in other spellings, positions and clouds.
+    "SOC 2 Type II storage account": "storage account",
+    "key vault PCI DSS v4.0.1": "key vault",
+    "storage account azure government": "storage account",
+    "virtual network gov": "virtual network",
+    "openshift ens high": "openshift",
+  };
+  for (const [search, service] of Object.entries(serviceAlone)) {
+    const alone = searchNamesFor(service, names);
+    assert.ok(alone.length > 0, `${service} lists no published row`);
+    assert.deepEqual(searchNamesFor(search, names), alone, search);
+  }
+  // A brand and a cloud with no service lists what the brand alone lists.
+  assert.deepEqual(
+    searchNamesFor("microsoft azure government", names),
+    searchNamesFor("microsoft azure", names)
+  );
+  // Every framework of the matrix, typed by its full name.
+  const alone = searchNamesFor("storage account", names);
+  for (const label of Object.values(FRAMEWORK_FULL_NAMES)) {
+    assert.deepEqual(searchNamesFor(`storage account ${label}`, names), alone, label);
+  }
+});
+
+test("digits that belong to a name stay part of the search", () => {
+  const names = publishedNames();
+  const gen2 = "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)";
+  for (const search of ["storage gen 2", "storage gen 2 hipaa", "soc 2 storage gen 2"]) {
+    assert.deepEqual(searchNamesFor(search, names), [gen2], search);
+  }
+  // Another number after "gen", or one that follows no framework word, is not
+  // left out, with or without a framework or cloud beside it.
+  for (const search of [
+    "storage gen 3",
+    "storage gen 3 hipaa",
+    "key vault 2",
+    "key vault type 2",
+    "key vault gov 2",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), [], search);
+  }
+});
+
+test("a service whose name holds a scope word is still found and listed first", () => {
+  const names = publishedNames();
+  const attestation = "Microsoft Azure Attestation";
+  assert.deepEqual(searchNamesFor("attestation soc 2", names), [attestation]);
+  assert.equal(searchNamesFor("azure attestation", names)[0], attestation);
+  assert.equal(searchNamesFor("azure attestation soc 2", names)[0], attestation);
 });
 
 test("a short search stays inside the words of a name", () => {
