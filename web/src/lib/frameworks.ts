@@ -437,6 +437,37 @@ function searchedService(search: string): { service: string; named: string } {
   return { service: service || named || search, named: named || search };
 }
 
+/** Words of a question about a service (see withoutQuestionWords). */
+const QUESTION_WORDS: ReadonlySet<string> = new Set([
+  "is", "does", "which", "are", "compliant", "certified", "support",
+]);
+
+/**
+ * A question read as the service it asks about: the search without its
+ * QUESTION_WORDS ("is key vault hipaa compliant" reads "key vault hipaa").
+ * Undefined when it holds none of them, or when what is left names no service:
+ * nothing, or only frameworks, clouds, brand words and the word "service"
+ * ("which services are hipaa compliant" asks about every row, not about the
+ * rows with "Service" in their name).
+ */
+function withoutQuestionWords(search: string): string | undefined {
+  const words = searchWords(search).trim().split(" ");
+  const left = words.filter((word) => !QUESTION_WORDS.has(word));
+  if (left.length === words.length) return undefined;
+  const text = left.join(" ");
+  const namesService = searchWords(searchedService(text).service)
+    .trim()
+    .split(" ")
+    .some(
+      (word) =>
+        word &&
+        !SCOPE_WORDS.has(word) &&
+        !BRAND_WORDS.has(word) &&
+        !/^services?$/.test(word)
+    );
+  return namesService ? text : undefined;
+}
+
 /**
  * A service name's own words, folded: the name without its leading group
  * ("Azure Storage: Files" -> "Files"), without a trailing parenthetical
@@ -526,6 +557,9 @@ function namedRank(serviceName: string, keys: string[]): number {
  * "(formerly Virtual Network Address Translation (NAT))" and "azure ad"
  * Microsoft Entra ID ahead of Azure Advisor. A framework or cloud named beside
  * the service changes neither the rows nor their order (see searchedService).
+ * A search that is in no published name is read again without its question
+ * words (see withoutQuestionWords), so "is key vault hipaa compliant" lists
+ * what "key vault hipaa" does.
  * No search keeps data order.
  */
 export function filterServices(
@@ -535,9 +569,16 @@ export function filterServices(
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
-  const { service, named } = searchedService(search);
-  const kept = services.filter((svc) => {
-    if (!matchesText(svc.serviceName, service)) return false;
+  let { service, named } = searchedService(search);
+  let found = services.filter((svc) => matchesText(svc.serviceName, service));
+  if (found.length === 0) {
+    const asked = withoutQuestionWords(search);
+    if (asked !== undefined) {
+      ({ service, named } = searchedService(asked));
+      found = services.filter((svc) => matchesText(svc.serviceName, service));
+    }
+  }
+  const kept = found.filter((svc) => {
     if (compliance === "all") return true;
     const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
     const count = frameworks.filter((k) => flags[k]).length;
