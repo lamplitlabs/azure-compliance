@@ -813,3 +813,42 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-lists-named-service-first'"`); run its inner
   `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-lists-each-named-service
+
+- Added: 2026-12-26, RSI sitting 21, at 3104c31 (job-20261226T064304Z-3ca77d).
+- Measures: a search that names several services at once, which every earlier
+  search fixture left unscored (each of their searches has one target). A
+  person checking an architecture types the list they have: "key vault,
+  cosmos db", "aks and acr", "vm, vnet, load balancer".
+  `filterServices` in `web/src/lib/frameworks.ts` wants every word in one
+  service name, so each of these lists nothing, and the page says "No
+  services match your filters." about services it does publish.
+- Request: 30 searches in the Azure cloud with every filter off. 23 name two
+  or three services, joined by a comma, a semicolon, "+", "&", "and" or
+  "or", some with aliases, plurals or a framework word ("cosmos db and sql
+  database hipaa"); all 23 list 0 rows at HEAD. 7 guard what already holds:
+  "free and premium p1 + p2" (Entra ID) and "quota+ usage" (a separator
+  inside one name), key vault, azure cosmos db, container registry,
+  "storage: files", and "no such service", which must stay empty.
+- Scorer: loads `filterServices` and `visibleFrameworks` from
+  `web/src/lib/frameworks.ts` through `web/scripts/register-ts-test-hooks.mjs`
+  with mise node@22.18.0 (no node_modules needed), and counts a miss when
+  any named service is not listed (a name or a name followed by " (" or ": "
+  counts as it), or when the search lists more than 25 rows (more than 0 for
+  "no such service"). Unreadable data or a `frameworks.ts` that does not
+  load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.3030, raw 23. Checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 23).
+- Range: a prototype that, only when the whole search finds nothing with the
+  compliance filter off, splits it at those separators and lists each part's
+  rows once, scored raw 0 (1.0000), kept every other enabled search fixture
+  at 1.0000 and passed the `web` tests (42 of 42).
+- Limit: the rows are fixed in the scorer. A sync that renames or drops one
+  of them counts as a miss; then disable the fixture and add it again under
+  a new name.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-lists-each-named-service'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
