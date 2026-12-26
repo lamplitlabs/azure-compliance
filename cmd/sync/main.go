@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/lamplitlabs/azure-compliance/internal/gist"
@@ -24,10 +25,13 @@ const (
 )
 
 func main() {
-	githubToken := mustEnv("GIT_PERSONAL_TOKEN")
-	endpoint := mustEnv("AZURE_OPENAI_ENDPOINT")
-	apiKey := mustEnv("AZURE_OPENAI_API_KEY")
-	deployment := mustEnv("AZURE_OPENAI_DEPLOYMENT")
+	if missing := missingEnv(os.Getenv); len(missing) > 0 {
+		log.Fatalf("Required environment variables are not set: %s. Set them and run `go run ./cmd/sync` again.", strings.Join(missing, ", "))
+	}
+	githubToken := os.Getenv("GIT_PERSONAL_TOKEN")
+	endpoint := os.Getenv("AZURE_OPENAI_ENDPOINT")
+	apiKey := os.Getenv("AZURE_OPENAI_API_KEY")
+	deployment := os.Getenv("AZURE_OPENAI_DEPLOYMENT")
 
 	// Determine output directory (default: data/)
 	outputDir := os.Getenv("OUTPUT_DIR")
@@ -157,10 +161,14 @@ func guardMassClear(path string, next *report.AzureComplianceReport) {
 	log.Fatalf("[Guard] %v. Nothing was written, the gist was not updated and the run state was not saved, so the next run retries. If the source really withdrew these flags, rerun with %s=1.", err, allowMassClearEnv)
 }
 
-func mustEnv(key string) string {
-	v := os.Getenv(key)
-	if v == "" {
-		log.Fatalf("Required environment variable %s is not set.", key)
+// missingEnv names every required environment variable that getenv leaves
+// empty, so one run reports all of them.
+func missingEnv(getenv func(string) string) []string {
+	var missing []string
+	for _, key := range []string{"GIT_PERSONAL_TOKEN", "AZURE_OPENAI_ENDPOINT", "AZURE_OPENAI_API_KEY", "AZURE_OPENAI_DEPLOYMENT"} {
+		if getenv(key) == "" {
+			missing = append(missing, key)
+		}
 	}
-	return v
+	return missing
 }
