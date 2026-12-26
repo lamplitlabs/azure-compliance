@@ -742,6 +742,78 @@ test("a part that names no service adds nothing to a list", () => {
   }
 });
 
+test("a question about a service lists what the service alone does", () => {
+  const names = publishedNames();
+  const questions: Record<string, string> = {
+    "is key vault hipaa compliant": "key vault",
+    "Is Key Vault HIPAA compliant?": "key vault",
+    "does cosmos db support fedramp": "cosmos db",
+    "which storage account is iso 27001 certified": "storage account",
+    "is aks soc 2 type 2 compliant": "aks",
+    "are event hubs compliant": "event hubs",
+    // The question is read whole before it is split as a list.
+    "is key vault soc 1/2/3 compliant": "key vault",
+  };
+  for (const [question, service] of Object.entries(questions)) {
+    const alone = searchNamesFor(service, names);
+    assert.ok(alone.length > 0, service);
+    assert.deepEqual(searchNamesFor(question, names), alone, question);
+  }
+});
+
+test("a question naming several services lists each of them", () => {
+  const names = publishedNames();
+  for (const search of [
+    "is key vault, cosmos db compliant",
+    "are key vault and cosmos db hipaa compliant?",
+    "does key vault support hipaa, and cosmos db",
+    "is key vault or cosmos db fedramp certified",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), [keyVault, cosmosDb], search);
+  }
+});
+
+test("question words that belong to a name, or name no service, are not left out", () => {
+  const names = publishedNames();
+  assert.deepEqual(searchNamesFor("extended support", names), [
+    "Azure Cloud Services (Extended Support)",
+  ]);
+  for (const search of [
+    "which services are hipaa compliant",
+    "which services support hipaa and fedramp",
+    "is no such service compliant",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), [], search);
+  }
+  // A part of a list that holds only question words adds nothing, though
+  // "are" is in the name of the VMWare rows.
+  assert.deepEqual(searchNamesFor("key vault, cosmos db, are compliant", names), [
+    keyVault,
+    cosmosDb,
+  ]);
+});
+
+test("a question keeps a service the compliance filter hides hidden", () => {
+  const services: ServiceEntry[] = ["Azure Key Vault", "Azure Cosmos DB"].map(
+    (serviceName, i) => ({
+      serviceName,
+      azure: Object.fromEntries(
+        FRAMEWORK_KEYS.map((k) => [k, i === 0])
+      ) as unknown as ComplianceFrameworks,
+      azureGovernment: Object.fromEntries(
+        FRAMEWORK_KEYS.map((k) => [k, false])
+      ) as unknown as ComplianceFrameworks,
+    })
+  );
+  const ask = (search: string, filter: "compliant" | "none") =>
+    filterServices(services, search, "azure", filter, visibleFrameworks("azure", "all")).map(
+      (s) => s.serviceName
+    );
+  assert.deepEqual(ask("is key vault hipaa compliant", "none"), []);
+  assert.deepEqual(ask("is key vault hipaa compliant", "compliant"), [keyVault]);
+  assert.deepEqual(ask("is key vault, cosmos db compliant", "none"), [cosmosDb]);
+});
+
 test("a list of services never repeats a row", () => {
   const names = publishedNames();
   assert.deepEqual(searchNamesFor("key vault, keyvault and cosmos db", names), [
