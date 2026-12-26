@@ -660,3 +660,122 @@ test("a short search stays inside the words of a name", () => {
     assert.ok(got.includes(name), `${JSON.stringify(search)} lists ${got.join(", ")}`);
   }
 });
+
+const keyVault = "Azure Key Vault";
+const cosmosDb = "Azure Cosmos DB";
+
+test("a search naming several services lists each of them in the order typed", () => {
+  const names = publishedNames();
+  for (const search of [
+    "key vault, cosmos db",
+    "key vault,cosmos db",
+    "key vault; cosmos db",
+    "key vault & cosmos db",
+    "key vault + cosmos db",
+    "key vault / cosmos db",
+    "key vault and cosmos db",
+    "Key Vault AND Cosmos DB",
+    "key vault or cosmos db",
+    "key vault, and cosmos db,",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), [keyVault, cosmosDb], search);
+  }
+  assert.deepEqual(searchNamesFor("cosmos db, key vault", names), [cosmosDb, keyVault]);
+});
+
+test("aliases, plurals and framework words work inside each part of a list", () => {
+  const names = publishedNames();
+  // Each part lists what it lists alone, one after the other.
+  const lists: Record<string, string[]> = {
+    "aks and acr": ["aks", "acr"],
+    "vm, vnet, load balancer": ["vm", "vnet", "load balancer"],
+    "key vaults, event hubs": ["key vaults", "event hubs"],
+    "cosmos db and sql database hipaa": ["cosmos db", "sql database"],
+    "key vault soc 2, cosmos db": ["key vault", "cosmos db"],
+  };
+  for (const [search, parts] of Object.entries(lists)) {
+    const alone = parts.map((part) => searchNamesFor(part, names));
+    for (const rows of alone) assert.ok(rows.length > 0, search);
+    assert.deepEqual(searchNamesFor(search, names), [...new Set(alone.flat())], search);
+  }
+  const three = searchNamesFor("vm, vnet, load balancer", names);
+  for (const name of [
+    "Azure Virtual Machines (incl. Reserved Instances)",
+    "Azure Virtual Network",
+    "Azure Load Balancer",
+  ]) {
+    assert.ok(three.includes(name), `lists ${three.join(", ")}`);
+  }
+});
+
+test("a name that holds its own separator is found whole, not split", () => {
+  const names = publishedNames();
+  assert.deepEqual(searchNamesFor("quota+ usage", names), ["Azure Quota+ Usage Blade"]);
+  assert.deepEqual(searchNamesFor("free and premium p1 + p2", names), [
+    "Microsoft Entra ID (Free and Premium P1 + P2)",
+  ]);
+});
+
+test("a part that names no service adds nothing to a list", () => {
+  const names = publishedNames();
+  for (const search of [
+    "key vault, no such service, cosmos db",
+    // Only a framework, a cloud, a brand or a number.
+    "key vault, cosmos db, hipaa",
+    "key vault, cosmos db, azure government",
+    "key vault, cosmos db, gov",
+    "key vault, cosmos db, K-ISMS",
+    "key vault, cosmos db, CSA STAR Attestation",
+    "key vault, cosmos db SOC 1/2/3",
+    "key vault, cosmos db ISO 9001, 22301, 20000-1",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), [keyVault, cosmosDb], search);
+  }
+  // Azure Attestation is a service: its part of a list keeps its row.
+  assert.deepEqual(searchNamesFor("key vault, cosmos db, attestation", names), [
+    keyVault,
+    cosmosDb,
+    "Microsoft Azure Attestation",
+  ]);
+  for (const search of ["no such service", "nothing here, nor there", "hipaa, fedramp"]) {
+    assert.deepEqual(searchNamesFor(search, names), [], search);
+  }
+});
+
+test("a list of services never repeats a row", () => {
+  const names = publishedNames();
+  assert.deepEqual(searchNamesFor("key vault, keyvault and cosmos db", names), [
+    keyVault,
+    cosmosDb,
+  ]);
+  // "storage" also lists the Files row that "azure storage: files" names.
+  const got = searchNamesFor("azure storage: files, storage", names);
+  assert.equal(got[0], "Azure Storage: Files");
+  assert.equal(new Set(got).size, got.length);
+});
+
+test("the compliance filter hides rows of a list and never causes a split", () => {
+  const flags = (on: boolean) =>
+    Object.fromEntries(FRAMEWORK_KEYS.map((k) => [k, on])) as unknown as ComplianceFrameworks;
+  const row = (serviceName: string, on: boolean): ServiceEntry => ({
+    serviceName,
+    azure: flags(on),
+    azureGovernment: flags(on),
+  });
+  const services = [
+    row("Azure Quota+ Usage Blade", false),
+    row("Azure Quota Reports", true),
+    row(keyVault, true),
+    row(cosmosDb, false),
+  ];
+  const list = (search: string, compliance: "all" | "compliant" | "none") =>
+    filterServices(services, search, "azure", compliance, ["hipaaBaa"]).map(
+      (s) => s.serviceName
+    );
+  // Found whole but hidden by the filter: empty, not the "quota" part's rows.
+  assert.deepEqual(list("quota+ usage", "all"), ["Azure Quota+ Usage Blade"]);
+  assert.deepEqual(list("quota+ usage", "compliant"), []);
+  // The filter still applies to each part of a list.
+  assert.deepEqual(list("key vault, cosmos db", "compliant"), [keyVault]);
+  assert.deepEqual(list("key vault, cosmos db", "none"), [cosmosDb]);
+});
