@@ -527,6 +527,39 @@ function namesAService(part: string): boolean {
 }
 
 /**
+ * The text before and after a part of a list that is the word "attestation"
+ * alone, when another part names a service: "key vault, attestation" asks for
+ * Microsoft Azure Attestation too, though a search of several words leaves
+ * "attestation" out as a compliance word (see SCOPE_WORDS). Undefined when there
+ * is no such part, or when the word goes on with the compliance words before it
+ * ("key vault csa star certification and attestation").
+ */
+function besideAttestation(
+  search: string
+): { before: string; after: string } | undefined {
+  // The parts at even places, the separators between them at odd ones.
+  const pieces = search.split(new RegExp(`(${LIST_SEPARATOR.source})`, "i"));
+  const at = pieces.findIndex(
+    (piece, i) =>
+      i % 2 === 0 &&
+      searchWords(piece).trim() === "attestation" &&
+      !/\b(?:csa|star|cert|certification|compliance|audit)$/.test(
+        searchWords(pieces[i - 2] ?? "").trim()
+      )
+  );
+  if (at < 0) return undefined;
+  // "azure attestation, attestation" names no other service.
+  const others = pieces.filter((_, i) => i % 2 === 0 && i !== at);
+  if (!others.some((part) => namesAService(part.replace(/attestation/gi, "")))) {
+    return undefined;
+  }
+  return {
+    before: pieces.slice(0, Math.max(at - 1, 0)).join(""),
+    after: pieces.slice(at + 2).join(""),
+  };
+}
+
+/**
  * A service name's own words, folded: the name without its leading group
  * ("Azure Storage: Files" -> "Files"), without a trailing parenthetical
  * ("Azure Virtual Machines (incl. Reserved Instances)" -> "Azure Virtual
@@ -628,7 +661,9 @@ function namedRank(serviceName: string, keys: string[]): number {
  * key vault, cosmos db compliant" lists both); a part that names no service
  * (see namesAService) adds nothing. A name that holds a separator
  * ("quota+ usage") is found whole and never split, and a service that only the
- * compliance filter hides stays hidden.
+ * compliance filter hides stays hidden. The word "attestation" alone between
+ * separators lists Microsoft Azure Attestation beside what the rest of the
+ * search lists, even when the whole search finds a row (see besideAttestation).
  */
 export function filterServices(
   services: ServiceEntry[],
@@ -643,6 +678,21 @@ export function filterServices(
   };
   const rowsOf = (text: string) =>
     filterByOneSearch(services, text, cloud, compliance, frameworks);
+  const beside = besideAttestation(search);
+  if (beside !== undefined) {
+    const rowsBeside = (text: string) =>
+      text.split(LIST_SEPARATOR).some(namesAService)
+        ? filterServices(services, text, cloud, compliance, frameworks)
+        : [];
+    const { before, after } = beside;
+    return [
+      ...new Set([
+        ...rowsBeside(before),
+        ...rowsOf("attestation"),
+        ...rowsBeside(after),
+      ]),
+    ];
+  }
   const whole = answeredReading(search, finds);
   if (whole !== undefined) return rowsOf(whole);
   const parts = search.split(LIST_SEPARATOR).filter((part) => part.trim());
