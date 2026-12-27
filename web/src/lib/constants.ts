@@ -62,6 +62,13 @@ export const FRAMEWORK_FULL_NAMES: Record<FrameworkKey, string> = {
 
 export const DATA_URL = "./data/azure-compliance.json";
 
+/** The filtered views the API Usage dialog gives as example links. */
+export const EXAMPLE_QUERIES = {
+  search: "q=cosmos",
+  hipaaAzure: "report=hipaaBaa&cloud=azure&compliance=compliant",
+  fullyCompliantGov: "cloud=gov&report=all&compliance=compliant",
+};
+
 /**
  * The frameworks Microsoft's source audits for Azure Government: the 11
  * columns of Appendix B ("Azure Government Services in Audit Scope") of the

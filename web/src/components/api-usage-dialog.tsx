@@ -11,6 +11,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
+import { EXAMPLE_QUERIES } from "@/lib/constants";
 
 const SITE_URL = "https://azure-compliance.lamplitlabs.com";
 const JSON_URL = `${SITE_URL}/data/azure-compliance.json`;
@@ -70,7 +71,7 @@ export function ApiUsageDialog() {
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* JSON API */}
           <section>
             <h3 className="mb-2 text-sm font-semibold">JSON Endpoint</h3>
@@ -190,14 +191,14 @@ print(soc_gov)`}
                     <td className="px-3 py-2 text-muted-foreground">Filter by cloud</td>
                   </tr>
                   <tr>
-                    <td className="px-3 py-2 font-mono text-[11px]">framework</td>
-                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">hipaaBaa, pciDss, soc1_2_3, ...</td>
-                    <td className="px-3 py-2 text-muted-foreground">Filter by framework key</td>
+                    <td className="px-3 py-2 font-mono text-[11px]">report</td>
+                    <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">all, hipaaBaa, pciDss, ...</td>
+                    <td className="px-3 py-2 text-muted-foreground">Columns to show; Germany C5 if neither this nor the search names one</td>
                   </tr>
                   <tr>
                     <td className="px-3 py-2 font-mono text-[11px]">compliance</td>
                     <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">compliant | partial | none</td>
-                    <td className="px-3 py-2 text-muted-foreground">Filter by compliance level</td>
+                    <td className="px-3 py-2 text-muted-foreground">Keep services by coverage of the shown columns</td>
                   </tr>
                 </tbody>
               </table>
@@ -212,14 +213,14 @@ print(soc_gov)`}
                 <p className="mb-1 text-xs text-muted-foreground">
                   Search for Cosmos DB:
                 </p>
-                <CodeBlock code={`${SITE_URL}/?q=cosmos`} />
+                <CodeBlock code={`${SITE_URL}/?${EXAMPLE_QUERIES.search}`} />
               </div>
               <div>
                 <p className="mb-1 text-xs text-muted-foreground">
                   HIPAA-compliant Azure services:
                 </p>
                 <CodeBlock
-                  code={`${SITE_URL}/?framework=hipaaBaa&cloud=azure`}
+                  code={`${SITE_URL}/?${EXAMPLE_QUERIES.hipaaAzure}`}
                 />
               </div>
               <div>
@@ -227,12 +228,12 @@ print(soc_gov)`}
                   Fully compliant Azure Government services:
                 </p>
                 <CodeBlock
-                  code={`${SITE_URL}/?cloud=gov&compliance=compliant`}
+                  code={`${SITE_URL}/?${EXAMPLE_QUERIES.fullyCompliantGov}`}
                 />
               </div>
               <div>
                 <p className="mb-1 text-xs text-muted-foreground">
-                  All framework keys (use as <code className="rounded bg-muted px-1 font-mono text-[11px]">framework</code> value):
+                  All framework keys (use as <code className="rounded bg-muted px-1 font-mono text-[11px]">report</code> value):
                 </p>
                 <CodeBlock
                   code={`csaStarCertification  csaStarAttestation
