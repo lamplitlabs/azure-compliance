@@ -540,11 +540,12 @@ function namesAService(part: string): boolean {
 
 /**
  * The text before and after a part of a list that is the word "attestation"
- * alone, when another part names a service: "key vault, attestation" asks for
- * Microsoft Azure Attestation too, though a search of several words leaves
- * "attestation" out as a compliance word (see SCOPE_WORDS). Undefined when there
- * is no such part, or when the word goes on with the compliance words before it
- * ("key vault csa star certification and attestation").
+ * alone, brand words aside, when another part names a service: "key vault,
+ * attestation" and "key vault, azure attestation" ask for Microsoft Azure
+ * Attestation too, though a search of several words leaves "attestation" out
+ * as a compliance word (see SCOPE_WORDS). Undefined when there is no such part,
+ * or when the word goes on with the compliance words before it ("key vault csa
+ * star certification and attestation").
  */
 function besideAttestation(
   search: string
@@ -554,7 +555,7 @@ function besideAttestation(
   const at = pieces.findIndex(
     (piece, i) =>
       i % 2 === 0 &&
-      searchWords(piece).trim() === "attestation" &&
+      withoutBrandWords(piece) === "attestation" &&
       !/\b(?:csa|star|cert|certification|compliance|audit)$/.test(
         searchWords(pieces[i - 2] ?? "").trim()
       )
@@ -674,8 +675,9 @@ function namedRank(serviceName: string, keys: string[]): number {
  * (see namesAService) adds nothing. A name that holds a separator
  * ("quota+ usage") is found whole and never split, and a service that only the
  * compliance filter hides stays hidden. The word "attestation" alone between
- * separators lists Microsoft Azure Attestation beside what the rest of the
- * search lists, even when the whole search finds a row (see besideAttestation).
+ * separators, or with brand words only ("azure attestation"), lists Microsoft
+ * Azure Attestation beside what the rest of the search lists, even when the
+ * whole search finds a row (see besideAttestation).
  */
 export function filterServices(
   services: ServiceEntry[],
