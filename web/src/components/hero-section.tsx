@@ -36,7 +36,7 @@ export function HeroSection() {
           style={{ opacity: 0 }}
         >
           <Shield className="h-3.5 w-3.5" />
-          17 Frameworks &middot; 2 Clouds &middot; Real-time Data
+          17 Frameworks &middot; 2 Clouds &middot; Synced Weekly
         </div>
 
         {/* Heading */}
