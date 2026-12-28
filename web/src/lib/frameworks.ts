@@ -410,8 +410,9 @@ function withoutQuestionWord(search: string): string {
  * 2 type 2", "key vault pci dss 4.0" and "key vault nist 800-53" all read "key
  * vault", while "data lake gen 2 hipaa" keeps its "gen 2"). `named` leaves out
  * the frameworks only, so "azure attestation soc 2" still names Azure
- * Attestation. When "attestation" is the only word beside brands and frameworks,
- * it is the service ("azure attestation" is not every "azure" row), unless "csa"
+ * Attestation. When "attestation" is typed with only brands and other
+ * SCOPE_WORDS, it is the service ("azure attestation", "azure attestation gov"
+ * and "is azure attestation compliant" are not every "azure" row), unless "csa"
  * or "star" makes it the framework's ("azure csa star attestation").
  * When nothing but scope words is typed, `service` is `named`, or
  * the search itself when that is empty too. A search without a scope word
@@ -428,8 +429,8 @@ function searchedService(question: string): { service: string; named: string } {
   const named = kept.join(" ");
   const besideBrands = kept.filter((word) => !BRAND_WORDS.has(word));
   if (
-    besideBrands.length > 0 &&
-    besideBrands.every((word) => word === "attestation") &&
+    besideBrands.includes("attestation") &&
+    besideBrands.every((word) => SCOPE_WORDS.has(word)) &&
     !/ (?:csa|star) /.test(searchWords(search))
   ) {
     return { service: "attestation", named };
