@@ -67,6 +67,11 @@ The compliance data covers **17 frameworks** across **2 clouds** (Azure, Azure G
 | Singapore MTCS Level 3 | `singaporeMtcsLevel3` |
 | Spain ENS High | `spainEnsHigh` |
 
+Every service in `data/azure-compliance.json` has all 17 keys for both clouds, but Microsoft's source tables do not have a column for every framework. The keys below are always `false`. Read that as "not audited in this source", not as "not covered" or non-compliant:
+
+- **Azure** (`azure`): `australiaIrap`. The source table covers the other 16.
+- **Azure Government** (`azureGovernment`): `gsmaSasSm`, `kIsms`, `pci3ds`, `australiaIrap`, `singaporeMtcsLevel3` and `spainEnsHigh`. The source table covers the other 11.
+
 A search that names a framework ("key vault hipaa") shows that framework's column until one is picked in the framework menu. A picked framework is kept in the link (`?report=hipaaBaa`).
 
 ## Disclaimer
