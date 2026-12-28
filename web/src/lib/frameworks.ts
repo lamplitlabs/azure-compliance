@@ -458,7 +458,7 @@ function searchedService(question: string): { service: string; named: string } {
 /** Words of a question about a service (see withoutQuestionWords). */
 const QUESTION_WORDS: ReadonlySet<string> = new Set([
   "is", "do", "does", "which", "are", "compliant", "certified", "support",
-  "have", "meet",
+  "have", "meet", "comply", "with", "for",
 ]);
 
 /**
