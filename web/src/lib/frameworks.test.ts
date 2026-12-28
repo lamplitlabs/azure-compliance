@@ -232,6 +232,10 @@ test("every search alias finds the published service it means", () => {
     "managed identity": "Microsoft Entra ID (Free and Premium P1 + P2)",
     "azure database for postgresql flexible server": "Azure Database for PostgreSQL",
     "azure database for mysql flexible server": "Azure Database for MySQL",
+    "postgresql flexible server": "Azure Database for PostgreSQL",
+    "mysql flexible server": "Azure Database for MySQL",
+    "azure database postgresql flexible server": "Azure Database for PostgreSQL",
+    "azure database mysql flexible server": "Azure Database for MySQL",
     "container apps environment": "Azure Container Apps",
     "api management service": "Azure API Management",
     "traffic manager profile": "Azure Traffic Manager",
@@ -529,6 +533,24 @@ test("a search by a portal resource type name finds the service", () => {
   }
   // "virtual network gateway" lists the VPN Gateway row, not only NAT Gateway.
   assert.ok(searchNamesFor("virtual network gateway", names).includes("Azure VPN Gateway"));
+});
+
+test("a flexible server search lists only its database service", () => {
+  const names = publishedNames();
+  const services: Record<string, string> = {
+    mysql: "Azure Database for MySQL",
+    postgresql: "Azure Database for PostgreSQL",
+  };
+  for (const [engine, name] of Object.entries(services)) {
+    for (const search of [
+      `${engine} flexible server`,
+      `azure database ${engine} flexible server`,
+      `azure database for ${engine} flexible server`,
+      `does azure database for ${engine} flexible server support hipaa`,
+    ]) {
+      assert.deepEqual(searchNamesFor(search, names), [name], search);
+    }
+  }
 });
 
 test("no alias lists more than 25 published rows", () => {
