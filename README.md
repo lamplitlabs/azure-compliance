@@ -17,7 +17,31 @@ Auto-synced compliance coverage matrix for Azure services, sourced from Microsof
 4. The JSON is committed to `data/azure-compliance.json` and the GitHub Gist is updated for backward compatibility
 5. GitHub Pages serves an interactive, searchable compliance table from `web/`
 
-Data is checked **every Monday at 00:00 UTC** via GitHub Actions. If the source document has changed, the data is re-synced. You can also trigger a manual sync.
+Data is checked **every Monday at 00:00 UTC** via GitHub Actions. If the source document has changed, the data is re-synced. You can also [trigger a manual sync](#run-the-sync-by-hand).
+
+## Run the sync by hand
+
+Maintainers can start the **Sync Compliance Data** workflow from the repository's Actions tab. To run it locally, use Go 1.24.1 or later from the repository root:
+
+```bash
+export GIT_PERSONAL_TOKEN="<token>"
+export AZURE_OPENAI_ENDPOINT="https://<resource>.openai.azure.com"
+export AZURE_OPENAI_API_KEY="<key>"
+export AZURE_OPENAI_DEPLOYMENT="<deployment>"
+go run ./cmd/sync
+```
+
+| Variable | Required | Value |
+|---|---|---|
+| `GIT_PERSONAL_TOKEN` | Yes | GitHub token that can edit the project's Gist |
+| `AZURE_OPENAI_ENDPOINT` | Yes | Base URL of the Azure OpenAI resource |
+| `AZURE_OPENAI_API_KEY` | Yes | API key of that resource |
+| `AZURE_OPENAI_DEPLOYMENT` | Yes | Name of the model deployment that parses the PDF |
+| `OUTPUT_DIR` | No | Directory for `azure-compliance.json` (default: `data`) |
+
+**A successful sync also updates the public Gist**, even when `OUTPUT_DIR` points elsewhere. If the token cannot edit the Gist, the sync logs a warning and still writes the JSON file.
+
+The run records its state in `config.json`. When the source document has not changed since the last sync, it only refreshes the last-check date and leaves the compliance data and the Gist alone. A local run commits nothing.
 
 ## Frameworks
 
