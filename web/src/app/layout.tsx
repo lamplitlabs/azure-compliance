@@ -34,7 +34,6 @@ export const metadata: Metadata = {
     "PCI DSS",
     "HITRUST",
     "CSA STAR",
-    "FedRAMP",
     "Azure Government",
     "cloud compliance",
     "compliance certifications",
