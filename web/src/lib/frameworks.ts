@@ -158,6 +158,11 @@ export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   "managed identity": "Entra ID",
   "azure database for postgresql flexible server": "Database for PostgreSQL",
   "azure database for mysql flexible server": "Database for MySQL",
+  // The same without "for" or the "azure database" in front, as people type it.
+  "postgresql flexible server": "Database for PostgreSQL",
+  "mysql flexible server": "Database for MySQL",
+  "azure database postgresql flexible server": "Database for PostgreSQL",
+  "azure database mysql flexible server": "Database for MySQL",
   "container apps environment": "Container Apps",
   "api management service": "API Management",
   "traffic manager profile": "Traffic Manager",
