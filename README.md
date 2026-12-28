@@ -51,7 +51,7 @@ This data reflects Microsoft's platform-level compliance attestation scope as pu
 
 ## Need Help?
 
-If you need any help or if you find any issue, please raise it [here](https://github.com/lamplitlabs/azure-compliance/discussions).
+If you need any help or if you find any issue, please raise it [here](https://github.com/lamplitlabs/azure-compliance/issues).
 
 ## License
 
