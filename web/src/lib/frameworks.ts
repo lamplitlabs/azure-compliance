@@ -390,7 +390,8 @@ const SCOPE_WORDS: ReadonlySet<string> = new Set([
   ...FRAMEWORK_WORDS,
   // Clouds, and words about compliance rather than a service.
   "gov", "government", "govcloud", "usgov", "commercial", "compliance",
-  "compliant", "certification", "certified", "attestation", "audit",
+  "compliant", "certification", "certifications", "certified", "attestation",
+  "audit",
 ]);
 
 /**
