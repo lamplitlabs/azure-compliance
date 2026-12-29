@@ -433,14 +433,7 @@ function searchedService(question: string): { service: string; named: string } {
   }
   const kept = wordsBesideFrameworks(search);
   const named = kept.join(" ");
-  const besideBrands = kept.filter((word) => !BRAND_WORDS.has(word));
-  if (
-    besideBrands.includes("attestation") &&
-    besideBrands.every((word) => SCOPE_WORDS.has(word)) &&
-    !/ (?:csa|star) /.test(searchWords(search))
-  ) {
-    return { service: "attestation", named };
-  }
+  if (asksForAttestation(search)) return { service: "attestation", named };
   // "azure" right before a cloud word is the cloud's ("storage account azure
   // government") as long as a word other than a brand still names a service.
   const isService = (word: string) =>
@@ -461,6 +454,22 @@ function searchedService(question: string): { service: string; named: string } {
   return { service: service || named || search, named: named || search };
 }
 
+/**
+ * Whether "attestation" in a search is the service Microsoft Azure Attestation:
+ * it is typed with only brands and other SCOPE_WORDS, and without the "csa" or
+ * "star" that makes it the framework's (see searchedService).
+ */
+function asksForAttestation(search: string): boolean {
+  const words = wordsBesideFrameworks(search).filter(
+    (word) => !BRAND_WORDS.has(word)
+  );
+  return (
+    words.includes("attestation") &&
+    words.every((word) => SCOPE_WORDS.has(word)) &&
+    !/ (?:csa|star) /.test(searchWords(search))
+  );
+}
+
 /** Words of a question about a service (see withoutQuestionWords). */
 const QUESTION_WORDS: ReadonlySet<string> = new Set([
   "is", "do", "does", "which", "are", "compliant", "certified", "support",
@@ -473,13 +482,16 @@ const QUESTION_WORDS: ReadonlySet<string> = new Set([
  * Undefined when it holds none of them, or when what is left names no service:
  * nothing, or only frameworks, clouds, brand words and the word "service"
  * ("which services are hipaa compliant" asks about every row, not about the
- * rows with "Service" in their name).
+ * rows with "Service" in their name). "attestation" names a service when it is
+ * Microsoft Azure Attestation ("does azure attestation have soc 2", see
+ * asksForAttestation).
  */
 function withoutQuestionWords(search: string): string | undefined {
   const words = searchWords(search).trim().split(" ");
   const left = words.filter((word) => !QUESTION_WORDS.has(word));
   if (left.length === words.length) return undefined;
   const text = left.join(" ");
+  if (asksForAttestation(text)) return text;
   const namesService = searchWords(searchedService(text).service)
     .trim()
     .split(" ")
