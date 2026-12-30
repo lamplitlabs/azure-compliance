@@ -530,7 +530,7 @@ function wordsBesideFrameworks(search: string): string[] {
 }
 
 /** What people type between the services of a list (see filterServices). */
-const LIST_SEPARATOR = /[,;&+/]|\b(?:and|or)\b/i;
+const LIST_SEPARATOR = /[,;&+/]|\b(?:and|or|vs|versus)\b/i;
 
 /**
  * Whether a part of a list of services names a service, rather than only a
@@ -686,11 +686,12 @@ function namedRank(serviceName: string, keys: string[]): number {
  * No search keeps data order.
  *
  * A search that finds no service at all, whatever the compliance filter, is
- * read as a list of services: it is split at , ; & + / and at the words "and"
- * and "or", and lists the rows of each part in the order typed, each row once
- * ("key vault, cosmos db", "aks and acr"). Each part is a search of its own,
- * so aliases, plurals, framework words and question words work inside it ("is
- * key vault, cosmos db compliant" lists both); a part that names no service
+ * read as a list of services: it is split at , ; & + / and at the words "and",
+ * "or", "vs" and "versus", and lists the rows of each part in the order typed,
+ * each row once ("key vault, cosmos db", "aks and acr", "aks vs. acr"). Each
+ * part is a search of its own, so aliases, plurals, framework words and
+ * question words work inside it ("is key vault, cosmos db compliant" lists
+ * both); a part that names no service
  * (see namesAService) adds nothing. A name that holds a separator
  * ("quota+ usage") is found whole and never split, and a service that only the
  * compliance filter hides stays hidden. The word "attestation" alone between
