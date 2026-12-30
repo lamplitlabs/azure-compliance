@@ -44,10 +44,10 @@ export function Header() {
               {...(link.external
                 ? { target: "_blank", rel: "noopener noreferrer" }
                 : {})}
-              className={`relative rounded-md px-3 py-2 text-sm transition-colors after:absolute after:bottom-0 after:left-1/2 after:h-[2px] after:bg-foreground after:transition-all after:duration-300 ${
+              className={`relative rounded-md px-3 py-2 text-sm transition-colors after:absolute after:bottom-0 after:h-[2px] after:bg-foreground after:transition-all after:duration-300 ${
                 link.active
                   ? "text-foreground after:left-1 after:w-[calc(100%-8px)]"
-                  : "text-muted-foreground hover:text-foreground after:w-0 hover:after:left-1 hover:after:w-[calc(100%-8px)]"
+                  : "text-muted-foreground hover:text-foreground after:left-1/2 after:w-0 hover:after:left-1 hover:after:w-[calc(100%-8px)]"
               }`}
             >
               {link.label}
