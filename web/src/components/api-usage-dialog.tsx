@@ -35,7 +35,9 @@ function CodeBlock({ code }: CodeBlockProps) {
     <div className="group relative rounded-lg border bg-muted/50">
       <button
         onClick={handleCopy}
-        className="absolute right-2 top-2 rounded-md p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+        // Hidden until hover only where there is a pointer that can hover;
+        // touch screens always show it, and so does keyboard focus.
+        className="absolute right-2 top-2 rounded-md bg-muted p-1 text-muted-foreground transition-opacity hover:text-foreground [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 [@media(hover:hover)]:focus-visible:opacity-100"
         aria-label="Copy code"
       >
         {copied ? (
@@ -44,7 +46,7 @@ function CodeBlock({ code }: CodeBlockProps) {
           <Copy className="h-3.5 w-3.5" />
         )}
       </button>
-      <pre className="overflow-x-auto p-3 text-xs leading-relaxed">
+      <pre className="overflow-x-auto p-3 pr-10 text-xs leading-relaxed">
         <code>{code}</code>
       </pre>
     </div>
