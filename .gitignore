@@ -20,3 +20,10 @@ web/node_modules/
 
 # Downloaded PDFs
 *.pdf
+
+# Secrets: the sync reads tokens and API keys from the environment
+.env
+.env.*
+!.env.example
+*.pem
+*.key
