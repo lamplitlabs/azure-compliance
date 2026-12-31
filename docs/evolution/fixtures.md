@@ -852,3 +852,45 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-lists-each-named-service'"`); run its inner
   `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-answers-everyday-questions
+
+- Added: 2026-12-31, RSI sitting 22, at 4422e63 (job-20261227T064313Z-d0f615).
+- Measures: a question or request typed the way people type it, about one
+  service. `withoutQuestionWords` in `web/src/lib/frameworks.ts` knows a fixed
+  list of words, which experiments have grown one or two at a time ("what",
+  "authorized", "eligible"). Any other small word empties the table: "is the
+  key vault hipaa compliant", "show me key vault", "key vault compliance
+  status" and "is key vault covered by hipaa" all say "No services match your
+  filters." about a service the matrix publishes.
+- Request: 38 searches in the Azure cloud with every filter off. 30 fail at
+  HEAD: 29 list 0 rows, and "compare key vault and cosmos db" lists Cosmos DB
+  without Key Vault. 8 guard what already holds: "is key vault hipaa
+  compliant", "what certifications does key vault have", "does azure sql
+  database support iso 27001", "key vault hipaa", "on azure virtual machines"
+  (a small word inside a name), and three that must stay empty: "no such
+  service", "is no such service hipaa compliant" and "is the aws lambda hipaa
+  compliant".
+- Scorer: loads `filterServices` and `visibleFrameworks` from
+  `web/src/lib/frameworks.ts` through `web/scripts/register-ts-test-hooks.mjs`
+  with mise node@22.18.0 (no node_modules needed), and counts a miss when a
+  named service is not listed (a name or a name followed by " (" or ": "
+  counts as it), or when the search lists more than 12 rows (more than 0 for
+  the three that must stay empty). 12 leaves room for "storage account",
+  which lists 9 rows. Unreadable data or a `frameworks.ts` that does not load
+  counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2500, raw 30. Checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 30).
+- Range: a prototype that adds the missing small words to `QUESTION_WORDS`
+  scored raw 0 (1.0000) and passed the `web` tests (66 of 66). It was written
+  against these same searches, so it shows the score can be reached, not that
+  other wordings work.
+- Limit: the rows are fixed in the scorer. A sync that renames or drops one
+  of them counts as a miss; then disable the fixture and add it again under
+  a new name. Searches that name no service ("which services are hipaa
+  compliant") are not scored.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-answers-everyday-questions'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
