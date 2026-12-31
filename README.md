@@ -77,6 +77,19 @@ Every service in `data/azure-compliance.json` has all 17 keys for both clouds, b
 
 A search that names a framework ("key vault hipaa") shows that framework's column until one is picked in the framework menu. A picked framework is kept in the link (`?report=hipaaBaa`).
 
+## Filter, share and export
+
+The compliance filter judges each service by the columns on screen: **Fully Compliant** means all of them are checked, **Partially Compliant** some but not all, and **No Compliance** none. With one framework column shown, that is simply covered or not.
+
+**Share** copies a link that reopens the current view. **Export CSV** downloads the services and framework columns on screen, for the selected cloud, with `Yes` or `No` in each framework cell.
+
+| Link parameter | Value |
+|---|---|
+| `q` | Search text |
+| `cloud` | `gov` for Azure Government (default: Azure) |
+| `report` | A framework key from the table above, or `all` |
+| `compliance` | `compliant`, `partial` or `none` |
+
 ## Disclaimer
 
 This data reflects Microsoft's platform-level compliance attestation scope as published in the official audit reports obtained from the Service Trust Portal. It does **not** constitute a compliance certification for any customer workload. Customers must independently assess their own control implementations. Always refer to the [Microsoft Service Trust Portal](https://servicetrust.microsoft.com) for the most current and authoritative compliance information.
