@@ -41,6 +41,7 @@ export function Header() {
             <Link
               key={link.label}
               href={link.href}
+              aria-current={link.active ? "page" : undefined}
               {...(link.external
                 ? { target: "_blank", rel: "noopener noreferrer" }
                 : {})}
@@ -81,6 +82,7 @@ export function Header() {
                   <Link
                     key={link.label}
                     href={link.href}
+                    aria-current={link.active ? "page" : undefined}
                     {...(link.external
                       ? { target: "_blank", rel: "noopener noreferrer" }
                       : {})}
