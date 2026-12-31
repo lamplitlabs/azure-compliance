@@ -868,6 +868,29 @@ test("a question about something the matrix does not publish lists nothing", () 
   assert.deepEqual(searchNamesFor("moving from aws to azure key vault", names), [keyVault]);
 });
 
+test("a leading \"for\" does not narrow Azure SQL to the databases named \"for\"", () => {
+  const names = publishedNames();
+  const sql = searchNamesFor("azure sql", names);
+  assert.ok(sql.includes("Azure SQL Database"));
+  for (const search of [
+    "for azure sql",
+    "certifications for azure sql",
+    "compliance for azure sql",
+    "hipaa for azure sql",
+    "soc 2 for azure sql",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), sql, search);
+  }
+  // "for" inside a published name still counts.
+  assert.deepEqual(searchNamesFor("database for mysql", names), [
+    "Azure Database for MySQL",
+  ]);
+  assert.deepEqual(searchNamesFor("azure for education", names), [
+    "Azure for Education",
+  ]);
+  assert.deepEqual(searchNamesFor("for education", names), ["Azure for Education"]);
+});
+
 test("a question keeps a service the compliance filter hides hidden", () => {
   const services: ServiceEntry[] = ["Azure Key Vault", "Azure Cosmos DB"].map(
     (serviceName, i) => ({
