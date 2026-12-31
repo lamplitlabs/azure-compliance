@@ -433,7 +433,8 @@ function searchedService(question: string): { service: string; named: string } {
   const search = withoutQuestionWord(question);
   const typed = searchWords(search).trim();
   if (!typed.split(" ").some((word) => SCOPE_WORDS.has(word))) {
-    return { service: search, named: search };
+    const text = withoutLeadingFor(search);
+    return { service: text, named: text };
   }
   const kept = wordsBesideFrameworks(search);
   const named = kept.join(" ");
@@ -455,7 +456,23 @@ function searchedService(question: string): { service: string; named: string } {
         )
     )
     .join(" ");
-  return { service: service || named || search, named: named || search };
+  return {
+    service: withoutLeadingFor(service || named || search),
+    named: withoutLeadingFor(named || search),
+  };
+}
+
+/**
+ * A search without the "for" it starts with once frameworks are left out:
+ * "certifications for azure sql" asks about "azure sql", not only about the
+ * names holding "for" ("Azure Database for MySQL"). "for" alone, or with only
+ * a brand word, comes back as typed.
+ */
+function withoutLeadingFor(search: string): string {
+  const [first, ...rest] = searchWords(search).trim().split(" ");
+  return first === "for" && rest.some((word) => !BRAND_WORDS.has(word))
+    ? rest.join(" ")
+    : search;
 }
 
 /**
