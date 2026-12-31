@@ -374,6 +374,9 @@ const FRAMEWORK_WORDS: ReadonlySet<string> = new Set([
   "20000", "soc", "soc1", "soc2", "soc3", "gsma", "hipaa", "baa", "hitrust",
   "kisms", "isms", "pci", "dss", "3ds", "irap", "c5", "mtcs", "ens", "ospar",
   "high", "level", "australia", "germany", "singapore", "spain", "korea",
+  // The same names typed without a space.
+  "iso27001", "iso27017", "iso27018", "iso27701", "iso9001", "iso22301",
+  "iso20000", "pcidss",
   // Frameworks people check Azure against that the source has no column for.
   "fedramp", "dod", "il2", "il4", "il5", "il6", "cjis", "itar", "nist",
   "cmmc", "gdpr",
