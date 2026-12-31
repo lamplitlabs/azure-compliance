@@ -130,12 +130,14 @@ func main() {
 
 // allowMassClearEnv names the environment variable that, set to 1, lets a
 // sync publish a report that clears more flags than
-// report.MaxClearedFlagRatio allows: for a real source change, such as
-// Microsoft withdrawing a framework from many services in one edition.
+// report.MaxClearedFlagRatio allows, or loses that share of the services: for
+// a real source change, such as Microsoft withdrawing a framework from many
+// services in one edition.
 const allowMassClearEnv = "SYNC_ALLOW_MASS_CLEAR"
 
 // guardMassClear compares the report published at path with next and exits
-// non-zero when next clears too many of its flags, unless allowMassClearEnv
+// non-zero when next clears too many of its flags or loses too many of its
+// services, unless allowMassClearEnv
 // is set to 1. A missing or unreadable published report does not block the
 // sync (a first sync has none).
 func guardMassClear(path string, next *report.AzureComplianceReport) {
@@ -158,7 +160,7 @@ func guardMassClear(path string, next *report.AzureComplianceReport) {
 		log.Printf("[Guard] !!! WARNING: Check the published matrix against the Service Trust Portal document before relying on it.")
 		return
 	}
-	log.Fatalf("[Guard] %v. Nothing was written, the gist was not updated and the run state was not saved, so the next run retries. If the source really withdrew these flags, rerun with %s=1.", err, allowMassClearEnv)
+	log.Fatalf("[Guard] %v. Nothing was written, the gist was not updated and the run state was not saved, so the next run retries. If the source really withdrew these flags or services, rerun with %s=1.", err, allowMassClearEnv)
 }
 
 // missingEnv names every required environment variable that getenv leaves

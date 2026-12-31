@@ -38,6 +38,9 @@ go run ./cmd/sync
 | `AZURE_OPENAI_API_KEY` | Yes | API key of that resource |
 | `AZURE_OPENAI_DEPLOYMENT` | Yes | Name of the model deployment that parses the PDF |
 | `OUTPUT_DIR` | No | Directory for `azure-compliance.json` (default: `data`) |
+| `SYNC_ALLOW_MASS_CLEAR` | No | `1` publishes a result the safety check refuses |
+
+Before writing anything, a sync compares its result with the published JSON. It stops if more than 10% of either cloud's checkmarks were cleared, or if the number of services fell by more than 10%, because that usually means the document was read wrongly. Set `SYNC_ALLOW_MASS_CLEAR=1` only after checking the change against the Service Trust Portal document.
 
 **A successful sync also updates the public Gist**, even when `OUTPUT_DIR` points elsewhere. If the token cannot edit the Gist, the sync logs a warning and still writes the JSON file.
 
