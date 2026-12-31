@@ -325,6 +325,17 @@ type ClearSummary struct {
 	// the previous report; their flags are not counted as cleared.
 	Added   int
 	Removed int
+	// Previous counts the services of the previous report, and RemovedNames
+	// names those the new one no longer has, sorted.
+	Previous     int
+	RemovedNames []string
+}
+
+// losesServices reports whether the new report has fewer services than the
+// previous one by more than MaxClearedFlagRatio. It is the net loss, so an
+// edition that renames services (as many added as removed) passes.
+func (s ClearSummary) losesServices() bool {
+	return float64(s.Removed-s.Added) > MaxClearedFlagRatio*float64(s.Previous)
 }
 
 // countTrue returns the number of true flags in f.
@@ -356,7 +367,7 @@ func countCleared(before, after ComplianceFrameworks) int {
 // one, matching services by dedupKey, and counts per cloud the flags that
 // were true before and are false now over the services present in both.
 // Services only in one report are counted as added or removed, never as
-// clears.
+// clears; Check limits the net loss of services separately.
 func CompareFlags(prev, next *AzureComplianceReport) ClearSummary {
 	var s ClearSummary
 	nextByKey := make(map[string]ServiceEntry, len(next.Services))
@@ -375,6 +386,7 @@ func CompareFlags(prev, next *AzureComplianceReport) ClearSummary {
 		cur, ok := nextByKey[key]
 		if !ok {
 			s.Removed++
+			s.RemovedNames = append(s.RemovedNames, old.ServiceName)
 			continue
 		}
 		sc := ServiceClears{
@@ -388,6 +400,8 @@ func CompareFlags(prev, next *AzureComplianceReport) ClearSummary {
 			s.Services = append(s.Services, sc)
 		}
 	}
+	s.Previous = len(prevKeys)
+	sort.Strings(s.RemovedNames)
 	for key := range nextByKey {
 		if !prevKeys[key] {
 			s.Added++
@@ -414,8 +428,20 @@ func (s ClearSummary) String() string {
 // Check applies the refusal rule: it returns an error naming the counts and
 // up to 10 example services when the cleared flags exceed
 // MaxClearedFlagRatio of the previous true flags in either cloud, and nil
-// otherwise.
+// otherwise. It also refuses a report that lost more than that share of the
+// published services (see losesServices): a parse that drops whole rows
+// clears no flag of the rows it kept.
 func (s ClearSummary) Check() error {
+	if s.losesServices() {
+		examples := s.RemovedNames
+		more := ""
+		if len(examples) > maxClearExamples {
+			more = fmt.Sprintf(" and %d more", len(examples)-maxClearExamples)
+			examples = examples[:maxClearExamples]
+		}
+		return fmt.Errorf("refusing to publish: the new report loses more than %.0f%% of the %d published services (%s); missing services: %s%s",
+			100*MaxClearedFlagRatio, s.Previous, s, strings.Join(examples, "; "), more)
+	}
 	var clouds []string
 	if s.Azure.exceeds() {
 		clouds = append(clouds, "Azure")

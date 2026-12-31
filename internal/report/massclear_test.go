@@ -138,6 +138,46 @@ func TestCompareFlagsIgnoresAddedAndRemovedServices(t *testing.T) {
 	}
 }
 
+func TestCheckMassClearRefusesDroppedServices(t *testing.T) {
+	// A parse that returns only some rows clears no flag of the rows it
+	// kept, so the lost services themselves must stop the publish.
+	prev := fleet(40)
+	next := clone(prev)
+	next.Services = next.Services[12:]
+
+	s, err := CheckMassClear(prev, next)
+	if err == nil {
+		t.Fatalf("12 of 40 services lost, want refusal (%s)", s)
+	}
+	for _, want := range []string{"40 published services", "12 removed", "Service 00", "and 2 more"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error %q does not mention %q", err, want)
+		}
+	}
+}
+
+func TestCheckMassClearServiceLossThresholdAndRenames(t *testing.T) {
+	prev := fleet(40)
+	next := clone(prev)
+	next.Services = next.Services[4:] // exactly 10%
+	if _, err := CheckMassClear(prev, next); err != nil {
+		t.Fatalf("10%% of services lost refused: %v", err)
+	}
+	next.Services = next.Services[1:]
+	if _, err := CheckMassClear(prev, next); err == nil {
+		t.Fatal("5 of 40 services lost, want refusal")
+	}
+
+	// An edition that renames many services keeps their number.
+	renamed := clone(prev)
+	for i := 0; i < 20; i++ {
+		renamed.Services[i].ServiceName = fmt.Sprintf("Renamed %02d", i)
+	}
+	if s, err := CheckMassClear(prev, renamed); err != nil {
+		t.Fatalf("renames refused: %v (%s)", err, s)
+	}
+}
+
 func TestCheckMassClearNilPreviousPasses(t *testing.T) {
 	if _, err := CheckMassClear(nil, fleet(3)); err != nil {
 		t.Fatalf("first sync refused: %v", err)
