@@ -24,9 +24,24 @@ const (
 	gistID       = "6c34ec94d1bf0d851e91f6be4abbc908"
 )
 
+// steps are the calls a sync makes to the outside world, so a test can run the
+// whole flow without them.
+type steps struct {
+	download   func(documentGUID string) (*stp.DownloadResult, error)
+	parse      func(pdf []byte, endpoint, apiKey, deployment string) (*report.ComplianceInput, error)
+	updateGist func(token, gistID, filename, content, description string) error
+}
+
 func main() {
+	if err := run(steps{stp.DownloadPDF, parser.ParsePDF, gist.Update}); err != nil {
+		log.Fatal(err)
+	}
+}
+
+// run performs one sync, reading config.json in the working directory.
+func run(do steps) error {
 	if missing := missingEnv(os.Getenv); len(missing) > 0 {
-		log.Fatalf("Required environment variables are not set: %s. Set them and run `go run ./cmd/sync` again.", strings.Join(missing, ", "))
+		return fmt.Errorf("Required environment variables are not set: %s. Set them and run `go run ./cmd/sync` again.", strings.Join(missing, ", "))
 	}
 	githubToken := os.Getenv("GIT_PERSONAL_TOKEN")
 	endpoint := os.Getenv("AZURE_OPENAI_ENDPOINT")
@@ -41,9 +56,9 @@ func main() {
 
 	// Step 1: Download PDF from Service Trust Portal
 	log.Println("[STP] Downloading PDF from Service Trust Portal...")
-	result, err := stp.DownloadPDF(documentGUID)
+	result, err := do.download(documentGUID)
 	if err != nil {
-		log.Fatalf("[STP] Failed to download PDF: %v", err)
+		return fmt.Errorf("[STP] Failed to download PDF: %w", err)
 	}
 	log.Printf("[STP] Downloaded %d KB, whenLastModified: %s", len(result.PDFBytes)/1024, result.WhenLastModified)
 
@@ -66,14 +81,14 @@ func main() {
 		} else {
 			log.Printf("[Output] Refreshed lastCheck in %s", outputPath)
 		}
-		return
+		return nil
 	}
 
 	// Step 3: Parse PDF via Azure OpenAI
 	log.Println("[AI] Parsing PDF via Azure OpenAI...")
-	inputFile, err := parser.ParsePDF(result.PDFBytes, endpoint, apiKey, deployment)
+	inputFile, err := do.parse(result.PDFBytes, endpoint, apiKey, deployment)
 	if err != nil {
-		log.Fatalf("[AI] Failed to parse PDF: %v", err)
+		return fmt.Errorf("[AI] Failed to parse PDF: %w", err)
 	}
 	log.Printf("[AI] Extracted %d entries from: %s", len(inputFile.Entries), inputFile.SourceDocument)
 
@@ -90,20 +105,22 @@ func main() {
 	// edition (the 2026-12-14 sync); stopping here writes nothing, leaves the
 	// gist alone and keeps the saved state, so the next run parses again.
 	outputPath := filepath.Join(outputDir, "azure-compliance.json")
-	guardMassClear(outputPath, complianceReport)
+	if err := guardMassClear(outputPath, complianceReport); err != nil {
+		return err
+	}
 
 	// Step 6: Serialize to JSON
 	jsonData, err := json.MarshalIndent(complianceReport, "", "  ")
 	if err != nil {
-		log.Fatalf("[Report] Failed to serialize report: %v", err)
+		return fmt.Errorf("[Report] Failed to serialize report: %w", err)
 	}
 
 	// Step 7: Write JSON to data/ directory (for GitHub Pages)
 	if err := os.MkdirAll(outputDir, 0o755); err != nil {
-		log.Fatalf("[Output] Failed to create output directory: %v", err)
+		return fmt.Errorf("[Output] Failed to create output directory: %w", err)
 	}
 	if err := os.WriteFile(outputPath, jsonData, 0o644); err != nil {
-		log.Fatalf("[Output] Failed to write %s: %v", outputPath, err)
+		return fmt.Errorf("[Output] Failed to write %s: %v", outputPath, err)
 	}
 	log.Printf("[Output] Wrote %s (%d bytes)", outputPath, len(jsonData))
 
@@ -113,7 +130,7 @@ func main() {
 		"Azure Services Compliance Coverage Matrix | Based on Microsoft's official compliance offerings report from the Service Trust Portal | Last synced: %s",
 		syncDate,
 	)
-	if err := gist.Update(githubToken, gistID, "azure-compliance.json", string(jsonData), description); err != nil {
+	if err := do.updateGist(githubToken, gistID, "azure-compliance.json", string(jsonData), description); err != nil {
 		log.Printf("[Gist] WARNING: Failed to update gist: %v", err)
 	} else {
 		log.Printf("[Gist] Updated gist %s", gistID)
@@ -126,6 +143,7 @@ func main() {
 		LastComplianceVersion: result.WhenLastModified,
 	})
 	log.Println("[Compliance] Sync completed successfully.")
+	return nil
 }
 
 // allowMassClearEnv names the environment variable that, set to 1, lets a
@@ -135,12 +153,12 @@ func main() {
 // services in one edition.
 const allowMassClearEnv = "SYNC_ALLOW_MASS_CLEAR"
 
-// guardMassClear compares the report published at path with next and exits
-// non-zero when next clears too many of its flags or loses too many of its
+// guardMassClear compares the report published at path with next and returns
+// an error when next clears too many of its flags or loses too many of its
 // services, unless allowMassClearEnv
 // is set to 1. A missing or unreadable published report does not block the
 // sync (a first sync has none).
-func guardMassClear(path string, next *report.AzureComplianceReport) {
+func guardMassClear(path string, next *report.AzureComplianceReport) error {
 	prev, err := report.LoadPublished(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -148,19 +166,19 @@ func guardMassClear(path string, next *report.AzureComplianceReport) {
 		} else {
 			log.Printf("[Guard] WARNING: Cannot read the published report, skipping the cleared-flag check: %v", err)
 		}
-		return
+		return nil
 	}
 	summary, err := report.CheckMassClear(prev, next)
 	log.Printf("[Guard] Compared with %s: %s", path, summary)
 	if err == nil {
-		return
+		return nil
 	}
 	if os.Getenv(allowMassClearEnv) == "1" {
 		log.Printf("[Guard] !!! WARNING: %s=1 overrides the cleared-flag check. Publishing anyway: %v", allowMassClearEnv, err)
 		log.Printf("[Guard] !!! WARNING: Check the published matrix against the Service Trust Portal document before relying on it.")
-		return
+		return nil
 	}
-	log.Fatalf("[Guard] %v. Nothing was written, the gist was not updated and the run state was not saved, so the next run retries. If the source really withdrew these flags or services, rerun with %s=1.", err, allowMassClearEnv)
+	return fmt.Errorf("[Guard] %w. Nothing was written, the gist was not updated and the run state was not saved, so the next run retries. If the source really withdrew these flags or services, rerun with %s=1.", err, allowMassClearEnv)
 }
 
 // missingEnv names every required environment variable that getenv leaves
