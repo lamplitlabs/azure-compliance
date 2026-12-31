@@ -474,6 +474,7 @@ function asksForAttestation(search: string): boolean {
 const QUESTION_WORDS: ReadonlySet<string> = new Set([
   "is", "do", "does", "can", "which", "are", "compliant", "certified",
   "support", "supports", "have", "meet", "meets", "comply", "with", "for",
+  "authorized", "eligible",
 ]);
 
 /**
