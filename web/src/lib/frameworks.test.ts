@@ -214,6 +214,7 @@ test("every search alias finds the published service it means", () => {
     "trusted signing": "Azure Artifact Signing",
     "microsoft sentinel": "Azure Sentinel",
     "sql mi": "Azure SQL Managed Instance",
+    "sql db": "Azure SQL Database",
     "function app": "Azure Functions",
     "storage account": "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)",
     "log analytics workspace": "Azure Monitor",
@@ -817,6 +818,54 @@ test("question words that belong to a name, or name no service, are not left out
     keyVault,
     cosmosDb,
   ]);
+});
+
+test("an everyday question lists the service it names, whatever words are around it", () => {
+  const names = publishedNames();
+  const aks = "Azure Kubernetes Service (AKS)";
+  const questions: Record<string, string[]> = {
+    "would key vault satisfy hipaa": [keyVault],
+    "key vault hipaa please": [keyVault],
+    "does our cosmos db setup comply with hipaa": [cosmosDb],
+    "who audits key vault": [keyVault],
+    "is key vault still hipaa compliant": [keyVault],
+    "are key vault and cosmos db both hipaa compliant": [keyVault, cosmosDb],
+    "key vault compliance documentation": [keyVault],
+    "is key vault certified against iso 27001": [keyVault],
+    "could i run hipaa workloads on aks": [aks],
+    // What "azure functions" alone lists.
+    "does azure functions fall under hipaa": [
+      "Azure Functions",
+      "Azure Network Function Manager",
+    ],
+    "check key vault": [keyVault],
+    "key vault compliance details": [keyVault],
+    "is the key vault hipaa compliant": [keyVault],
+    "compare key vault and cosmos db": [keyVault, cosmosDb],
+    "is acr soc 2 compliant or not": ["Azure Container Registry"],
+    "what does hipaa say about azure backup": ["Azure Backup"],
+    "is it safe to keep health data in databricks": ["Azure Databricks"],
+  };
+  for (const [question, expected] of Object.entries(questions)) {
+    assert.deepEqual(searchNamesFor(question, names), expected, question);
+  }
+});
+
+test("a question about something the matrix does not publish lists nothing", () => {
+  const names = publishedNames();
+  for (const search of [
+    "no such service",
+    "is the aws lambda hipaa compliant",
+    "google kubernetes engine hipaa",
+    "is google cloud functions soc 2 certified",
+    "which services are hipaa compliant",
+    // One-word names that are ordinary words count only beside "azure".
+    "what is your backup policy",
+  ]) {
+    assert.deepEqual(searchNamesFor(search, names), [], search);
+  }
+  // Beside another vendor, the service typed with its brand still counts.
+  assert.deepEqual(searchNamesFor("moving from aws to azure key vault", names), [keyVault]);
 });
 
 test("a question keeps a service the compliance filter hides hidden", () => {
