@@ -138,6 +138,7 @@ export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   "trusted signing": "Artifact Signing",
   "microsoft sentinel": "Sentinel",
   "sql mi": "SQL Managed Instance",
+  "sql db": "SQL Database",
   // Resource-type names from the Azure portal and ARM: what a person sees on
   // the resource they deploy (or on their bill), mapped to the published name.
   "function app": "Functions",
@@ -478,6 +479,8 @@ const QUESTION_WORDS: ReadonlySet<string> = new Set([
   "is", "do", "does", "can", "which", "what", "are", "compliant", "certified",
   "support", "supports", "have", "meet", "meets", "comply", "with", "for",
   "authorized", "eligible",
+  // "is acr soc 2 compliant or not": "not" is no part of Notification Hubs.
+  "not",
 ]);
 
 /**
@@ -691,6 +694,109 @@ function namedRank(serviceName: string, keys: string[]): number {
 }
 
 /**
+ * Words that mean an Azure product on their own though they are only a part of
+ * its published name, or a one-word name no sentence uses for anything else
+ * (see servicesNamedIn). Folded, singular.
+ */
+const PRODUCT_WORDS: ReadonlySet<string> = new Set([
+  "bastion", "blob", "cosmos", "databrick", "databricks", "datalake",
+  "defender", "entra", "expressroute", "hdinsight", "mariadb", "mysql",
+  "openshift", "postgres", "postgresql", "purview", "redis", "sentinel",
+  "signalr", "sqlserver", "synapse",
+]);
+
+/** Words that make a service another vendor's ("google cloud functions"). */
+const OTHER_VENDOR_WORDS: ReadonlySet<string> = new Set([
+  "aws", "amazon", "google", "gcp", "alibaba", "ibm", "cloudflare", "akamai",
+  "digitalocean", "ec2", "s3", "rds", "eks", "gke", "lambda",
+]);
+
+/** The folded names a sentence may call the published services by. */
+interface PublishedNames {
+  /** Names of two or more words, and acronyms: "keyvault", "aks". */
+  clear: ReadonlySet<string>;
+  /** One-word names, most of them ordinary words: "backup", "policy". */
+  plain: ReadonlySet<string>;
+}
+
+/**
+ * The own name of each service (see ownNameKey), its name with the leading
+ * group, the group alone ("App Service") and an acronym in parentheses
+ * ("(AKS)"), each also with its plural words read as singular.
+ */
+function publishedNames(services: ServiceEntry[]): PublishedNames {
+  const clear = new Set<string>();
+  const plain = new Set<string>();
+  for (const { serviceName } of services) {
+    const bare = serviceName.replace(/\s*\(.*$/, "");
+    for (const text of [
+      bare,
+      bare.replace(/^[^:]*:/, ""),
+      bare.includes(":") ? bare.replace(/:.*$/, "") : "",
+    ]) {
+      const words = searchWords(text)
+        .trim()
+        .split(" ")
+        .filter((word) => word && !BRAND_WORDS.has(word));
+      const names = words.length > 1 ? clear : plain;
+      for (const key of namedKeys(words.join(" "))) names.add(key);
+    }
+    for (const [, acronym] of serviceName.matchAll(/\(([A-Z]{3,})\)/g)) {
+      clear.add(acronym.toLowerCase());
+    }
+  }
+  return { clear, plain };
+}
+
+/**
+ * The services a sentence names, as the texts to search for, in the order
+ * typed: the longest runs of its words that are a published name, whatever the
+ * words around them ("could i run hipaa workloads on aks" -> "aks"). So no
+ * list of the words people ask with has to be complete. A run counts when it
+ * is a name of several words, an alias, an acronym or one of PRODUCT_WORDS. A
+ * one-word name is mostly an ordinary word, so it counts only with its brand:
+ * "does azure backup fall under hipaa" names Azure Backup, "what is your backup
+ * policy" names nothing. Part of a longer name does not count either
+ * ("kubernetes"), and beside another vendor's name every run needs its brand
+ * ("is google cloud functions compliant" names nothing). A number after a name
+ * makes it another product, as in the other readings ("key vault 2").
+ */
+function servicesNamedIn(search: string, names: PublishedNames): string[] {
+  const words = wordsBesideFrameworks(search);
+  const otherVendor = words.some((word) => OTHER_VENDOR_WORDS.has(word));
+  const isName = (run: string[]) => {
+    if (BRAND_WORDS.has(run[run.length - 1])) return false;
+    const text = run.join(" ");
+    const hasBrand = run.some((word) => BRAND_WORDS.has(word));
+    if (otherVendor && !hasBrand) return false;
+    const singular = run.map((word) => singularStem(word, 3) ?? word);
+    return (
+      FOLDED_ALIASES.has(foldSearchText(text)) ||
+      [...namedKeys(text), withoutBrandWords(singular.join(" "))].some(
+        (key) =>
+          names.clear.has(key) ||
+          FOLDED_ALIASES.has(key) ||
+          PRODUCT_WORDS.has(key) ||
+          (hasBrand && names.plain.has(key))
+      )
+    );
+  };
+  const found: string[] = [];
+  let start = 0;
+  while (start < words.length) {
+    let end = words.length;
+    while (end > start && !isName(words.slice(start, end))) end--;
+    const next = words
+      .slice(end)
+      .find((word) => word !== "type" && !SCOPE_WORDS.has(word));
+    const isNumbered = next !== undefined && /^[0-9]+$/.test(next);
+    if (end > start && !isNumbered) found.push(words.slice(start, end).join(" "));
+    start = Math.max(end, start + 1);
+  }
+  return found;
+}
+
+/**
  * The services the matrix lists, counts and exports: those whose name answers
  * the search text (see matchesSearch), and, for a compliance filter other than "all",
  * whose count of covered frameworks among the visible ones in this cloud is
@@ -704,7 +810,9 @@ function namedRank(serviceName: string, keys: string[]): number {
  * the service changes neither the rows nor their order (see searchedService).
  * A search that is in no published name is read again without its question
  * words (see withoutQuestionWords), so "is key vault hipaa compliant" lists
- * what "key vault hipaa" does.
+ * what "key vault hipaa" does. When that finds nothing either, it lists the
+ * services whose published names stand in the sentence (see servicesNamedIn),
+ * so "who audits key vault" lists what "key vault" does.
  * No search keeps data order.
  *
  * A search that finds no service at all, whatever the compliance filter, is
@@ -752,12 +860,16 @@ export function filterServices(
   }
   const whole = answeredReading(search, finds);
   if (whole !== undefined) return rowsOf(whole);
-  const parts = search.split(LIST_SEPARATOR).filter((part) => part.trim());
-  if (parts.length < 2) return [];
-  const rows = parts.filter(namesAService).flatMap((part) => {
-    const reading = answeredReading(part, finds);
-    return reading === undefined ? [] : rowsOf(reading);
-  });
+  const names = publishedNames(services);
+  const rows = search
+    .split(LIST_SEPARATOR)
+    .filter(namesAService)
+    .flatMap((part) => {
+      const reading = answeredReading(part, finds);
+      return reading === undefined
+        ? servicesNamedIn(part, names).flatMap(rowsOf)
+        : rowsOf(reading);
+    });
   return [...new Set(rows)];
 }
 
