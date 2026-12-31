@@ -478,11 +478,16 @@ function withoutLeadingFor(search: string): string {
 /**
  * Whether "attestation" in a search is the service Microsoft Azure Attestation:
  * it is typed with only brands and other SCOPE_WORDS, and without the "csa" or
- * "star" that makes it the framework's (see searchedService).
+ * "star" that makes it the framework's (see searchedService). A "service" right
+ * after it is part of how people name it ("is attestation service hipaa
+ * compliant"); anywhere else it is any service ("which service meets soc 2
+ * attestation").
  */
 function asksForAttestation(search: string): boolean {
   const words = wordsBesideFrameworks(search).filter(
-    (word) => !BRAND_WORDS.has(word)
+    (word, i, all) =>
+      !BRAND_WORDS.has(word) &&
+      !(word === "service" && all[i - 1] === "attestation")
   );
   return (
     words.includes("attestation") &&
