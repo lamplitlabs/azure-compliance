@@ -562,13 +562,30 @@ function namesAService(part: string): boolean {
 }
 
 /**
- * The text before and after a part of a list that is the word "attestation"
- * alone, brand words aside, when another part names a service: "key vault,
- * attestation" and "key vault, azure attestation" ask for Microsoft Azure
- * Attestation too, though a search of several words leaves "attestation" out
- * as a compliance word (see SCOPE_WORDS). Undefined when there is no such part,
- * or when the word goes on with the compliance words before it ("key vault csa
- * star certification and attestation").
+ * Whether the "attestation" of a list part belongs to the framework typed
+ * before it ("soc 2 attestation") rather than naming the service ("attestation
+ * soc 2", "hipaa azure attestation").
+ */
+function isFrameworksAttestation(part: string): boolean {
+  const words = searchWords(part).trim().split(" ");
+  const before = words.slice(0, words.indexOf("attestation"));
+  return (
+    before.some((word) => FRAMEWORK_WORDS.has(word)) &&
+    !BRAND_WORDS.has(before[before.length - 1])
+  );
+}
+
+/**
+ * The text before and after a part of a list that asks for Microsoft Azure
+ * Attestation, when another part names a service: the word "attestation" with
+ * nothing but brand, framework, cloud and compliance words ("key vault,
+ * attestation", "key vault, azure attestation gov", "key vault, attestation
+ * soc 2 compliant"; see asksForAttestation), though a search of several words
+ * leaves "attestation" out as a compliance word (see SCOPE_WORDS). Undefined
+ * when there is no such part, or when the word is a framework's ("key vault,
+ * csa star attestation", "key vault, soc 2 attestation") or goes on with the
+ * compliance words before it ("key vault csa star certification and
+ * attestation").
  */
 function besideAttestation(
   search: string
@@ -578,7 +595,8 @@ function besideAttestation(
   const at = pieces.findIndex(
     (piece, i) =>
       i % 2 === 0 &&
-      withoutBrandWords(piece) === "attestation" &&
+      asksForAttestation(piece) &&
+      !isFrameworksAttestation(piece) &&
       !/\b(?:csa|star|cert|certification|compliance|audit)$/.test(
         searchWords(pieces[i - 2] ?? "").trim()
       )
@@ -698,9 +716,10 @@ function namedRank(serviceName: string, keys: string[]): number {
  * both); a part that names no service
  * (see namesAService) adds nothing. A name that holds a separator
  * ("quota+ usage") is found whole and never split, and a service that only the
- * compliance filter hides stays hidden. The word "attestation" alone between
- * separators, or with brand words only ("azure attestation"), lists Microsoft
- * Azure Attestation beside what the rest of the search lists, even when the
+ * compliance filter hides stays hidden. The word "attestation" between
+ * separators, alone or with only brand, framework, cloud and compliance words
+ * ("azure attestation", "attestation gov"), lists Microsoft Azure Attestation
+ * beside what the rest of the search lists, even when the
  * whole search finds a row (see besideAttestation).
  */
 export function filterServices(
