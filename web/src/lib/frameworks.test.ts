@@ -17,7 +17,11 @@ import {
   unauditedFrameworks,
   visibleFrameworks,
 } from "./frameworks";
-import { FRAMEWORK_FULL_NAMES, FRAMEWORK_KEYS } from "@/lib/constants";
+import {
+  FRAMEWORK_FULL_NAMES,
+  FRAMEWORK_KEYS,
+  FRAMEWORK_LABELS,
+} from "@/lib/constants";
 import type {
   ComplianceFrameworks,
   FrameworkKey,
@@ -1098,4 +1102,154 @@ test("a searched framework without a column says so and names the column shown",
     columnsNote("azure", both)?.text,
     "Showing HIPAA BAA because your search names it. The matrix has no column for GDPR."
   );
+});
+
+const publishedServices = (
+  JSON.parse(
+    readFileSync(new URL("../../../data/azure-compliance.json", import.meta.url), "utf8")
+  ) as { services: ServiceEntry[] }
+).services;
+
+/** The rows the page shows for a search, with the columns it chooses. */
+function rowsFor(
+  search: string,
+  cloud: "azure" | "gov" = "azure",
+  filter: "all" | "compliant" | "partial" | "none" = "all"
+): string[] {
+  const { frameworks } = shownColumns(cloud, null, search);
+  return filterServices(publishedServices, search, cloud, filter, frameworks).map(
+    (s) => s.serviceName
+  );
+}
+
+/** The published services whose flags in a cloud pass a test, in data order. */
+function servicesWhere(
+  passes: (flags: ComplianceFrameworks) => boolean,
+  cloud: "azure" | "gov" = "azure"
+): string[] {
+  const names = publishedServices
+    .filter((s) => passes(cloud === "azure" ? s.azure : s.azureGovernment))
+    .map((s) => s.serviceName);
+  assert.ok(names.length > 0);
+  return names;
+}
+
+test("a search that names only a framework lists exactly the services ticked for it", () => {
+  const searches: Record<string, FrameworkKey> = {
+    hipaa: "hipaaBaa",
+    "pci dss": "pciDss",
+    "soc 2": "soc1_2_3",
+    "soc 1, 2 and 3": "soc1_2_3",
+    "which services are hipaa compliant": "hipaaBaa",
+    "hipaa compliant services": "hipaaBaa",
+    "everything with iso 27701": "iso27701",
+    "who has iso 9001": "iso9001_22301_20000",
+    "which services can i use for hipaa": "hipaaBaa",
+    "how many services are hipaa compliant": "hipaaBaa",
+    "what's hipaa compliant": "hipaaBaa",
+    "what\u2019s hipaa compliant": "hipaaBaa",
+    "which services are hipaa compliant or not": "hipaaBaa",
+    "which services have soc 2 attestation": "soc1_2_3",
+  };
+  for (const [search, key] of Object.entries(searches)) {
+    assert.deepEqual(rowsFor(search), servicesWhere((f) => f[key]), search);
+  }
+});
+
+test("every framework's label and full name list its services", () => {
+  for (const key of cloudFrameworks("azure")) {
+    for (const name of [FRAMEWORK_LABELS[key], FRAMEWORK_FULL_NAMES[key]]) {
+      assert.deepEqual(rowsFor(name), servicesWhere((f) => f[key]), name);
+    }
+  }
+});
+
+test("a framework search lists the services of the chosen cloud", () => {
+  for (const search of ["hipaa", "which azure government services are hipaa compliant"]) {
+    assert.deepEqual(
+      rowsFor(search, "gov"),
+      servicesWhere((f) => f.hipaaBaa, "gov"),
+      search
+    );
+  }
+  assert.deepEqual(
+    rowsFor("services without hipaa", "gov"),
+    servicesWhere((f) => !f.hipaaBaa, "gov")
+  );
+  // Not audited there, which is not the same as not covered.
+  assert.deepEqual(rowsFor("k-isms", "gov"), []);
+  assert.deepEqual(rowsFor("services without k-isms", "gov"), []);
+});
+
+test("the compliance filter chooses from every service in a framework search", () => {
+  assert.deepEqual(rowsFor("hipaa", "azure", "none"), servicesWhere((f) => !f.hipaaBaa));
+  assert.deepEqual(rowsFor("hipaa", "azure", "compliant"), servicesWhere((f) => f.hipaaBaa));
+  assert.deepEqual(
+    rowsFor("hipaa and pci dss", "azure", "partial"),
+    servicesWhere((f) => f.hipaaBaa !== f.pciDss)
+  );
+});
+
+test("several frameworks are all needed, unless 'or' stands between them", () => {
+  const both = servicesWhere((f) => f.hipaaBaa && f.pciDss);
+  assert.deepEqual(rowsFor("hipaa and pci dss"), both);
+  assert.deepEqual(rowsFor("hipaa & pci dss"), both);
+  // A family name is met by any of its columns.
+  assert.deepEqual(rowsFor("pci"), servicesWhere((f) => f.pci3ds || f.pciDss));
+  assert.deepEqual(
+    rowsFor("k-isms and pci"),
+    servicesWhere((f) => f.kIsms && (f.pci3ds || f.pciDss))
+  );
+  assert.deepEqual(rowsFor("k-isms or pci dss"), servicesWhere((f) => f.kIsms || f.pciDss));
+  // No column can show a service has FedRAMP too.
+  assert.deepEqual(rowsFor("hipaa and fedramp"), []);
+});
+
+test("a negated framework search never lists the covered services", () => {
+  const without = servicesWhere((f) => !f.hipaaBaa);
+  for (const search of [
+    "which services are not hipaa compliant",
+    "services without hipaa",
+    "not hipaa compliant",
+    "which services aren't hipaa compliant",
+    "what can\u2019t i use for hipaa",
+    "services hipaa does not cover",
+    "services not yet hipaa compliant",
+    "non-hipaa services",
+  ]) {
+    assert.deepEqual(rowsFor(search), without, search);
+    // The filter cannot turn the question around.
+    assert.deepEqual(rowsFor(search, "azure", "compliant"), [], search);
+  }
+  assert.deepEqual(rowsFor("k-isms but not pci 3ds"), servicesWhere((f) => f.kIsms && !f.pci3ds));
+  assert.deepEqual(
+    rowsFor("neither hipaa nor pci dss"),
+    servicesWhere((f) => !f.hipaaBaa && !f.pciDss)
+  );
+  // Unclear or unknown wordings list nothing rather than the opposite.
+  for (const search of [
+    "services yet to get hipaa",
+    "not without hipaa",
+    "without hipaa and with pci dss",
+    "hipaa is not covered and pci dss is covered",
+  ]) {
+    assert.deepEqual(rowsFor(search), [], search);
+  }
+});
+
+test("a service, another vendor or a framework without a column is no framework request", () => {
+  const searches: Record<string, string[]> = {
+    "key vault hipaa": ["Azure Key Vault"],
+    "azure attestation hipaa": ["Microsoft Azure Attestation"],
+    "soc 2 attestation": ["Microsoft Azure Attestation"],
+    "soc 2 storage gen 2": ["Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)"],
+    "which aws services are hipaa compliant": [],
+    "google cloud hipaa": [],
+    fedramp: [],
+    "which services are fedramp compliant": [],
+  };
+  for (const [search, rows] of Object.entries(searches)) {
+    assert.deepEqual(rowsFor(search), rows, search);
+  }
+  assert.equal(rowsFor("service bus hipaa")[0], "Azure Service Bus");
 });
