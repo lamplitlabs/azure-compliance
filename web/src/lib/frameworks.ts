@@ -626,15 +626,36 @@ function isFrameworksAttestation(part: string): boolean {
  * own words are out ("attestation have soc 2", "is attestation compliant"; see
  * asksForAttestation). Right after a word like "have" or "with" it is what the
  * service before it should hold, not a service ("key vault, with attestation").
+ *
+ * A part that goes on with a verb and a framework is judged by the words before
+ * that verb, "both" aside, so "attestation both have a soc 2 report" asks for
+ * it too. Not when the verb leads to anything else ("attestation support cosmos
+ * db" keeps its Cosmos DB), nor when the text after the part would list every
+ * service of a framework ("and an iso 27001 certificate").
  */
-function asksAboutAttestation(part: string): boolean {
+function asksAboutAttestation(part: string, after: string): boolean {
+  const asks = (text: string) =>
+    !/ (?:have|supports?|meets?|with|for) attestation /.test(text) &&
+    asksForAttestation(
+      text
+        .trim()
+        .split(" ")
+        .filter((word) => !QUESTION_WORDS.has(word))
+        .join(" ")
+    );
   const typed = searchWords(part);
-  if (/ (?:have|supports?|meets?|with|for) attestation /.test(typed)) {
-    return false;
-  }
-  const words = typed.trim().split(" ");
-  return asksForAttestation(
-    words.filter((word) => !QUESTION_WORDS.has(word)).join(" ")
+  if (asks(typed)) return true;
+  const plain = typed.replace(/ both(?= )/g, "");
+  const [, subject, asked] =
+    /^(.* attestation .*?)\b(?:have|supports?|meets?|comply)\b(.*)$/.exec(plain) ??
+    [plain, plain];
+  return (
+    asks(subject) &&
+    (asked === undefined || frameworkRequest(asked) !== undefined) &&
+    !(
+      frameworkRequest(after) !== undefined &&
+      after.split(LIST_SEPARATOR).some(namesAService)
+    )
   );
 }
 
@@ -658,7 +679,7 @@ function besideAttestation(
   const at = pieces.findIndex(
     (piece, i) =>
       i % 2 === 0 &&
-      asksAboutAttestation(piece) &&
+      asksAboutAttestation(piece, pieces.slice(i + 2).join("")) &&
       !isFrameworksAttestation(piece) &&
       !/\b(?:csa|star|cert|certification|compliance|audit)$/.test(
         searchWords(pieces[i - 2] ?? "").trim()
