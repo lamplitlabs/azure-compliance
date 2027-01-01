@@ -1281,3 +1281,13 @@ test("a service, another vendor or a framework without a column is no framework 
   }
   assert.equal(rowsFor("service bus hipaa")[0], "Azure Service Bus");
 });
+
+test("a follow-up question about 'it' adds no services of its own", () => {
+  for (const search of [
+    "is key vault hipaa compliant and does it have soc 2",
+    "key vault hipaa and is it fedramp authorized",
+    "does key vault have hipaa and does it have iso 27001",
+  ]) {
+    assert.deepEqual(rowsFor(search), ["Azure Key Vault"], search);
+  }
+});

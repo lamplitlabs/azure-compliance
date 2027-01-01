@@ -522,6 +522,9 @@ const QUESTION_WORDS: ReadonlySet<string> = new Set([
   "is", "do", "does", "can", "which", "what", "are", "compliant", "certified",
   "support", "supports", "have", "meet", "meets", "comply", "with", "for",
   "authorized", "eligible",
+  // "... and does it have soc 2": "it" points back at the service, and is no
+  // part of D-it-al Twins or Mon-it-or.
+  "it",
   // "is acr soc 2 compliant or not": "not" is no part of Notification Hubs.
   "not",
 ]);
