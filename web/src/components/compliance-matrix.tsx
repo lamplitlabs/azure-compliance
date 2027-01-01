@@ -42,11 +42,13 @@ import {
 } from "@/lib/constants";
 import {
   cloudFrameworks,
+  cloudNote,
   cloudSource,
   columnNames,
   columnsFileKey,
   columnsNote,
   filterServices,
+  shownCloud,
   shownColumns,
   unauditedFrameworks,
 } from "@/lib/frameworks";
@@ -123,7 +125,9 @@ export function ComplianceMatrix() {
   // The static export is built without a query, so the first render uses the
   // defaults and the link's filters are applied once the page has hydrated.
   const [search, setSearch] = useState(DEFAULT_FILTERS.search);
-  const [cloudToggle, setCloudToggle] = useState(DEFAULT_FILTERS.cloud);
+  // The cloud picked with the toggle or set by the link; null until then, when
+  // the cloud follows the search.
+  const [pickedCloud, setPickedCloud] = useState(DEFAULT_FILTERS.cloud);
   // The framework picked in the menu or set by the link; null until then, when
   // the columns follow the frameworks the search names.
   const [pickedReport, setPickedReport] = useState(DEFAULT_FILTERS.report);
@@ -131,6 +135,7 @@ export function ComplianceMatrix() {
     DEFAULT_FILTERS.compliance
   );
   const [debouncedSearch, setDebouncedSearch] = useDebounce(search, 200);
+  const cloudToggle = shownCloud(pickedCloud, debouncedSearch);
 
   const hydrated = useHydrated();
   const [linked, setLinked] = useState<UrlFilters | null>(null);
@@ -139,7 +144,7 @@ export function ComplianceMatrix() {
     setLinked(filters);
     setSearch(filters.search);
     setDebouncedSearch(filters.search);
-    setCloudToggle(filters.cloud);
+    setPickedCloud(filters.cloud);
     setPickedReport(filters.report);
     setComplianceFilter(filters.compliance);
   }
@@ -149,11 +154,11 @@ export function ComplianceMatrix() {
     if (linked === null) return;
     updateQueryParams({
       search: debouncedSearch,
-      cloud: cloudToggle,
+      cloud: pickedCloud,
       report: pickedReport,
       compliance: complianceFilter,
     });
-  }, [linked, debouncedSearch, cloudToggle, pickedReport, complianceFilter]);
+  }, [linked, debouncedSearch, pickedCloud, pickedReport, complianceFilter]);
 
   // Auto-scroll to matrix section if query params are present
   useEffect(() => {
@@ -199,7 +204,16 @@ export function ComplianceMatrix() {
     [cloudToggle, pickedReport, debouncedSearch]
   );
   const visibleFrameworks = shown.frameworks;
-  const note = columnsNote(cloudToggle, shown);
+  const notes = [
+    {
+      note: cloudNote(pickedCloud, debouncedSearch),
+      followSearch: () => setPickedCloud(null),
+    },
+    {
+      note: columnsNote(cloudToggle, shown),
+      followSearch: () => setPickedReport(null),
+    },
+  ];
   const menuLabel = (value: string) =>
     value === "all"
       ? "All Frameworks"
@@ -311,7 +325,8 @@ export function ComplianceMatrix() {
         {/* Cloud Toggle */}
         <div className="inline-flex items-center rounded-lg border bg-muted p-0.5">
           <button
-            onClick={() => setCloudToggle("azure")}
+            onClick={() => setPickedCloud("azure")}
+            aria-pressed={cloudToggle === "azure"}
             className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
               cloudToggle === "azure"
                 ? "bg-background text-foreground shadow-sm"
@@ -328,7 +343,8 @@ export function ComplianceMatrix() {
             </span>
           </button>
           <button
-            onClick={() => setCloudToggle("gov")}
+            onClick={() => setPickedCloud("gov")}
+            aria-pressed={cloudToggle === "gov"}
             className={`rounded-md px-3 py-1.5 text-sm font-medium transition-all ${
               cloudToggle === "gov"
                 ? "bg-background text-foreground shadow-sm"
@@ -403,22 +419,32 @@ export function ComplianceMatrix() {
         </Select>
       </div>
 
-      {/* Which columns are shown, when the search names a framework */}
-      {note && (
+      {/* Which cloud and columns are shown, when the search names them */}
+      {notes.some(({ note }) => note) && (
         <div
           role="status"
-          className="mx-auto mt-3 flex w-full max-w-7xl flex-wrap items-center gap-x-3 gap-y-2 px-4 text-sm"
+          className="mx-auto mt-3 flex w-full max-w-7xl flex-col gap-2 px-4 text-sm"
         >
-          <p>{note.text}</p>
-          {note.switchTo && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-auto min-h-7 max-w-full whitespace-normal text-left"
-              onClick={() => setPickedReport(null)}
-            >
-              Show {note.switchTo}
-            </Button>
+          {notes.map(
+            ({ note, followSearch }, i) =>
+              note && (
+                <div
+                  key={i}
+                  className="flex flex-wrap items-center gap-x-3 gap-y-2"
+                >
+                  <p>{note.text}</p>
+                  {note.switchTo && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-auto min-h-7 max-w-full whitespace-normal text-left"
+                      onClick={followSearch}
+                    >
+                      Show {note.switchTo}
+                    </Button>
+                  )}
+                </div>
+              )
           )}
         </div>
       )}

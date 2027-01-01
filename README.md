@@ -77,6 +77,8 @@ Every service in `data/azure-compliance.json` has all 17 keys for both clouds, b
 
 A search that names a framework ("key vault hipaa") shows that framework's column until one is picked in the framework menu. A search that names only a framework ("hipaa", "which services are hipaa compliant") also lists the services ticked for it in the chosen cloud, and "services without hipaa" lists those without the tick. A picked framework is kept in the link (`?report=hipaaBaa`).
 
+A search that names Azure Government ("hipaa azure government", "key vault gov") shows that cloud until one is picked with the cloud toggle. "not in government" does not switch. A picked cloud is kept in the link (`?cloud=azure`).
+
 ## Filter, share and export
 
 The compliance filter judges each service by the columns on screen: **Fully Compliant** means all of them are checked, **Partially Compliant** some but not all, and **No Compliance** none. With one framework column shown, that is simply covered or not.
@@ -86,7 +88,7 @@ The compliance filter judges each service by the columns on screen: **Fully Comp
 | Link parameter | Value |
 |---|---|
 | `q` | Search text |
-| `cloud` | `gov` for Azure Government (default: Azure) |
+| `cloud` | `azure` or `gov` (default: Azure Government if the search names it, else Azure) |
 | `report` | A framework key from the table above, or `all` |
 | `compliance` | `compliant`, `partial` or `none` |
 
