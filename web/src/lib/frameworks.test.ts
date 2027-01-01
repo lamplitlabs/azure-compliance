@@ -1291,3 +1291,22 @@ test("a follow-up question about 'it' adds no services of its own", () => {
     assert.deepEqual(rowsFor(search), ["Azure Key Vault"], search);
   }
 });
+
+test("a search of only blanks lists every service", () => {
+  const services = (
+    JSON.parse(
+      readFileSync(
+        new URL("../../../data/azure-compliance.json", import.meta.url),
+        "utf8"
+      )
+    ) as { services: ServiceEntry[] }
+  ).services;
+  for (const blank of [" ", "  ", "\t", "\u00a0", " \n "]) {
+    assert.equal(
+      filterServices(services, blank, "azure", "all", ["germanyC5"]).length,
+      services.length,
+      JSON.stringify(blank)
+    );
+    assert.equal(matchesSearch("Azure Key Vault", blank), true);
+  }
+});
