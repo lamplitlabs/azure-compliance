@@ -503,7 +503,7 @@ export function ComplianceMatrix() {
                 <TableRow>
                   <TableHead
                     rowSpan={2}
-                    className="sticky left-0 z-20 min-w-[220px] border-b-2 bg-background"
+                    className="sticky left-0 z-20 min-w-[220px] border-b-2 bg-background max-sm:min-w-40"
                   >
                     Service
                   </TableHead>
@@ -549,8 +549,10 @@ export function ComplianceMatrix() {
                       key={svc.serviceName}
                       className="hover:bg-muted/50"
                     >
-                      <TableCell className="sticky left-0 z-10 border-r-2 bg-background font-medium">
-                        {svc.serviceName}
+                      <TableCell className="sticky left-0 z-10 border-r-2 bg-background font-medium max-sm:whitespace-normal">
+                        {/* On a phone a one-line name makes this pinned
+                            column wider than the screen and hides every tick. */}
+                        <div className="max-sm:w-36">{svc.serviceName}</div>
                       </TableCell>
                       {visibleFrameworks.map((key) => (
                         <ComplianceCell key={key} value={cloudData[key]} />
