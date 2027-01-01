@@ -12,6 +12,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { EXAMPLE_QUERIES } from "@/lib/constants";
+import { copyText } from "@/lib/clipboard";
 
 const SITE_URL = "https://azure-compliance.lamplitlabs.com";
 const JSON_URL = `${SITE_URL}/data/azure-compliance.json`;
@@ -22,12 +23,13 @@ interface CodeBlockProps {
 }
 
 function CodeBlock({ code }: CodeBlockProps) {
-  const [copied, setCopied] = useState(false);
+  // What the last press did; null while the button shows the copy icon.
+  const [copied, setCopied] = useState<boolean | null>(null);
 
   const handleCopy = () => {
-    navigator.clipboard.writeText(code).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    copyText(code).then((ok) => {
+      setCopied(ok);
+      setTimeout(() => setCopied(null), ok ? 2000 : 5000);
     });
   };
 
@@ -46,6 +48,14 @@ function CodeBlock({ code }: CodeBlockProps) {
           <Copy className="h-3.5 w-3.5" />
         )}
       </button>
+      <span
+        aria-live="polite"
+        className="absolute right-10 top-2 rounded-md bg-muted text-xs text-destructive"
+      >
+        {copied === false && (
+          <span className="block px-2 py-1">Select the text to copy it</span>
+        )}
+      </span>
       <pre className="overflow-x-auto p-3 pr-10 text-xs leading-relaxed">
         <code>{code}</code>
       </pre>

@@ -57,6 +57,7 @@ import {
   parseFilters,
   type UrlFilters,
 } from "@/lib/url-filters";
+import { copyText } from "@/lib/clipboard";
 
 function formatDateTime(dateStr: string | undefined): string {
   if (!dateStr || dateStr === "N/A") return "N/A";
@@ -116,7 +117,8 @@ export function ComplianceMatrix() {
   const [data, setData] = useState<AzureComplianceReport | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  // What the last press of Share did; null while the button shows "Share".
+  const [copied, setCopied] = useState<boolean | null>(null);
 
   // The static export is built without a query, so the first render uses the
   // defaults and the link's filters are applied once the page has hydrated.
@@ -166,9 +168,10 @@ export function ComplianceMatrix() {
 
   const copyShareLink = useCallback(() => {
     const url = window.location.href;
-    navigator.clipboard.writeText(url).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+    copyText(url).then((ok) => {
+      setCopied(ok);
+      // A failure stays longer: it asks the reader to do something.
+      setTimeout(() => setCopied(null), ok ? 2000 : 5000);
     });
   }, []);
 
@@ -274,7 +277,13 @@ export function ComplianceMatrix() {
               ) : (
                 <Share2 className="h-3.5 w-3.5" />
               )}
-              {copied ? "Copied!" : "Share"}
+              <span aria-live="polite">
+                {copied === null
+                  ? "Share"
+                  : copied
+                    ? "Copied!"
+                    : "Copy the address bar"}
+              </span>
             </Button>
           </div>
         </div>
