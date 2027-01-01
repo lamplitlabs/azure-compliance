@@ -256,8 +256,9 @@ export function matchesSearch(serviceName: string, search: string): boolean {
 
 /** matchesSearch for a text whose framework and cloud words are already out. */
 function matchesText(serviceName: string, search: string): boolean {
+  // Blanks alone (a stray paste, a double tap) ask for nothing.
+  if (!search.trim()) return true;
   const needle = search.toLowerCase();
-  if (!needle) return true;
   const name = serviceName.toLowerCase();
   if (name.includes(needle)) return true;
   const folded = foldSearchText(search);
