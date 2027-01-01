@@ -894,3 +894,46 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-answers-everyday-questions'"`); run its inner
   `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-search-lists-services-for-a-framework
+
+- Added: 2027-01-01, RSI sitting 24, at e457684
+  (job-20270101T064434Z-07b2af).
+- Measures: a search that names a framework and no service. "hipaa", "pci
+  dss" and "which services are hipaa compliant" switch the matrix to that
+  framework's column and then say "No services match your filters.", though
+  the column covers 196 services. "hipaa compliant services" lists 25 rows,
+  the ones with "service" in their name, and "soc 2" lists one row, the
+  storage row that ends in "Gen 2".
+- Request: 38 searches, 31 in the Azure cloud and 7 in Azure Government.
+  28 ask for a framework's services and all 28 fail at HEAD. 10 guard what
+  already holds: six that name a service ("key vault hipaa", "soc 2 storage
+  gen 2", "azure attestation hipaa") and four that must stay empty ("no such
+  service hipaa", "which aws services are hipaa compliant").
+- Scorer: loads `filterServices` and `shownColumns` from
+  `web/src/lib/frameworks.ts` through `web/scripts/register-ts-test-hooks.mjs`
+  with mise node@22.18.0 (no node_modules needed). A framework search is a
+  miss when it leaves out any service the data ticks for that framework in
+  that cloud. One worded as a request for services ("which", "what",
+  "services", "list", "show me") is also a miss when it lists more rows than
+  the framework covers; a bare name ("hipaa") may list every row. A guard is a
+  miss when its service is not listed, when it lists more than 12 rows, or
+  when a search that must stay empty lists any. Unreadable data or a
+  `frameworks.ts` that does not load counts as 100.
+- Direction: lower is better, scale 10.
+- Baseline: 0.2632, raw 28. Checked under `env -i HOME=$HOME
+  PATH=$HOME/.hive/bin:/usr/bin:/bin` (raw 28).
+- Range: a prototype that lists the services ticked for the named framework
+  when a search holds only framework, cloud, brand and question words scored
+  raw 0 (1.0000), kept every enabled search fixture at 1.0000 and passed the
+  `web` tests (72 of 72). It was written against these same searches.
+- Limit: a score of 1.0000 does not show that negated questions are safe.
+  The prototype answered "which services are not hipaa compliant" with the 196
+  services that are, and listed nothing for "hipaa" with the filter on "none",
+  where 11 services belong. The expected rows are read from the data, so a sync that
+  changes a tick does not break the framework searches; the guards name fixed
+  rows.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-search-lists-services-for-a-framework'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
