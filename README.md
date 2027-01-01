@@ -75,7 +75,7 @@ Every service in `data/azure-compliance.json` has all 17 keys for both clouds, b
 - **Azure** (`azure`): `australiaIrap`. The source table covers the other 16.
 - **Azure Government** (`azureGovernment`): `gsmaSasSm`, `kIsms`, `pci3ds`, `australiaIrap`, `singaporeMtcsLevel3` and `spainEnsHigh`. The source table covers the other 11.
 
-A search that names a framework ("key vault hipaa") shows that framework's column until one is picked in the framework menu. A picked framework is kept in the link (`?report=hipaaBaa`).
+A search that names a framework ("key vault hipaa") shows that framework's column until one is picked in the framework menu. A search that names only a framework ("hipaa", "which services are hipaa compliant") also lists the services ticked for it in the chosen cloud, and "services without hipaa" lists those without the tick. A picked framework is kept in the link (`?report=hipaaBaa`).
 
 ## Filter, share and export
 

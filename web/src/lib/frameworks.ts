@@ -889,6 +889,13 @@ function servicesNamedIn(search: string, names: PublishedNames): string[] {
  * question words ("azure attestation", "attestation have soc 2"), lists
  * Microsoft Azure Attestation beside what the rest of the search lists, even
  * when the whole search finds a row (see besideAttestation).
+ *
+ * A search that names a framework and no service ("hipaa", "which services are
+ * hipaa compliant") is read before all of this: it lists the services ticked
+ * for that framework in this cloud, in data order (see frameworkRequest). With
+ * a compliance filter other than "all", that filter chooses from every service
+ * instead, so "hipaa" with "none" lists those without it. A search for the
+ * services without a framework keeps its own rows under every filter.
  */
 export function filterServices(
   services: ServiceEntry[],
@@ -897,6 +904,16 @@ export function filterServices(
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
+  const request = frameworkRequest(search);
+  if (request !== undefined) {
+    const isFiltered = ["compliant", "partial", "none"].includes(compliance);
+    const isNegated = request.noneOf.length > 0 || request.anyOf.length === 0;
+    return services.filter(
+      (svc) =>
+        passesFilter(svc, cloud, compliance, frameworks) &&
+        ((isFiltered && !isNegated) || answersRequest(svc, request, cloud))
+    );
+  }
   const finds = (text: string) => {
     const { service } = searchedService(text);
     return services.some((svc) => matchesText(svc.serviceName, service));
@@ -946,6 +963,23 @@ function answeredReading(
   return asked !== undefined && finds(asked) ? asked : undefined;
 }
 
+/** Whether the compliance filter keeps a service (see filterServices). */
+function passesFilter(
+  svc: ServiceEntry,
+  cloud: CloudToggle,
+  compliance: ComplianceFilter,
+  frameworks: FrameworkKey[]
+): boolean {
+  const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
+  const count = frameworks.filter((k) => flags[k]).length;
+  const max = frameworks.length;
+  if (compliance === "compliant") return count >= max;
+  if (compliance === "partial") return count > 0 && count < max;
+  if (compliance === "none") return count === 0;
+  // "all", or an unknown filter from a hand-edited link, filters nothing.
+  return true;
+}
+
 /** The rows of filterServices for a search read as one service's name. */
 function filterByOneSearch(
   services: ServiceEntry[],
@@ -955,18 +989,11 @@ function filterByOneSearch(
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
   const { service, named } = searchedService(search);
-  const kept = services.filter((svc) => {
-    if (!matchesText(svc.serviceName, service)) return false;
-    if (compliance === "all") return true;
-    const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
-    const count = frameworks.filter((k) => flags[k]).length;
-    const max = frameworks.length;
-    if (compliance === "compliant") return count >= max;
-    if (compliance === "partial") return count > 0 && count < max;
-    if (compliance === "none") return count === 0;
-    // An unknown filter from a hand-edited link filters nothing.
-    return true;
-  });
+  const kept = services.filter(
+    (svc) =>
+      matchesText(svc.serviceName, service) &&
+      passesFilter(svc, cloud, compliance, frameworks)
+  );
   const keys = [...namedKeys(service), ...namedKeys(named)];
   if (keys.length === 0) return kept;
   return kept
@@ -1040,15 +1067,23 @@ function isOtherIsoNumber(word: string): boolean {
   );
 }
 
-/**
- * The frameworks a search names: the matrix columns, in FRAMEWORK_KEYS order,
- * and the names of those the matrix has no column for. A name is read as
- * people type it ("hipaa", "pci dss", "iso27001", "SOC 2 Type II", "k-isms");
- * a family word alone gives its columns ("iso", "pci", "csa star").
- */
-export function searchedFrameworks(search: string): {
+/** A framework a search names (see frameworksNamedIn). */
+interface NamedFramework {
+  /** The place of its word among the search's words. */
+  at: number;
+  /** Its columns: several for a family name ("pci"), none for "fedramp". */
   columns: FrameworkKey[];
-  noColumn: string[];
+  /** How a framework without a column is written ("FedRAMP"). */
+  noColumn?: string;
+}
+
+/**
+ * The words of a search and the frameworks they name, one entry for each name
+ * (see searchedFrameworks).
+ */
+function frameworksNamedIn(search: string): {
+  words: string[];
+  named: NamedFramework[];
 } {
   const words = searchWords(search)
     .replace(/\b(?:k|korea) isms\b/g, "kisms")
@@ -1057,8 +1092,7 @@ export function searchedFrameworks(search: string): {
     .replace(/\bpci(?=dss\b|3ds\b)/g, "pci ")
     .trim()
     .split(" ");
-  const columns = new Set<FrameworkKey>();
-  const noColumn = new Set<string>();
+  const named: NamedFramework[] = [];
   const starColumn = (word: string | undefined): FrameworkKey | undefined =>
     /^cert(ification)?$/.test(word ?? "")
       ? "csaStarCertification"
@@ -1069,42 +1103,252 @@ export function searchedFrameworks(search: string): {
   words.forEach((word, i) => {
     const next = words[i + 1];
     const column = COLUMN_WORDS.get(word);
-    if (column) columns.add(column);
+    if (column) named.push({ at: i, columns: [column] });
     const other = NO_COLUMN_WORDS.get(word);
     // "dod il5" is one name.
     if (other && !(word === "dod" && /^il[2456]$/.test(next ?? ""))) {
-      noColumn.add(other);
+      named.push({ at: i, columns: [], noColumn: other });
     }
     if (word === "pci" && next !== "dss" && next !== "3ds") {
-      columns.add("pci3ds").add("pciDss");
+      named.push({ at: i, columns: ["pci3ds", "pciDss"] });
     }
     if (word === "iso") {
-      let named = false;
+      let hasNumber = false;
       for (let j = i + 1; /^[0-9]+$/.test(words[j] ?? ""); j++) {
-        if (isOtherIsoNumber(words[j])) noColumn.add(`ISO ${words[j]}`);
-        else if (!(words[j] in ISO_COLUMNS)) continue;
-        named = true;
+        if (isOtherIsoNumber(words[j])) {
+          named.push({ at: j, columns: [], noColumn: `ISO ${words[j]}` });
+        } else if (!(words[j] in ISO_COLUMNS)) continue;
+        hasNumber = true;
       }
-      if (!named) Object.values(ISO_COLUMNS).forEach((key) => columns.add(key));
+      if (!hasNumber) named.push({ at: i, columns: Object.values(ISO_COLUMNS) });
     }
     if (word === "csa" || (word === "star" && words[i - 1] !== "csa")) {
       let j = word === "csa" && next === "star" ? i + 2 : i + 1;
       let key = starColumn(words[j]);
       if (!key && word === "csa") {
-        columns.add("csaStarCertification").add("csaStarAttestation");
+        named.push({
+          at: i,
+          columns: ["csaStarCertification", "csaStarAttestation"],
+        });
       }
       // "csa star certification and attestation" names both.
       while (key) {
-        columns.add(key);
+        named.push({ at: j, columns: [key] });
         j += /^(and|or)$/.test(words[j + 1] ?? "") ? 2 : 1;
         key = starColumn(words[j]);
       }
     }
   });
+  return { words, named };
+}
+
+/**
+ * The frameworks a search names: the matrix columns, in FRAMEWORK_KEYS order,
+ * and the names of those the matrix has no column for. A name is read as
+ * people type it ("hipaa", "pci dss", "iso27001", "SOC 2 Type II", "k-isms");
+ * a family word alone gives its columns ("iso", "pci", "csa star").
+ */
+export function searchedFrameworks(search: string): {
+  columns: FrameworkKey[];
+  noColumn: string[];
+} {
+  const { named } = frameworksNamedIn(search);
+  const columns = new Set(named.flatMap((name) => name.columns));
   return {
     columns: FRAMEWORK_KEYS.filter((key) => columns.has(key)),
-    noColumn: [...noColumn],
+    noColumn: [...new Set(named.flatMap((name) => name.noColumn ?? []))],
   };
+}
+
+/**
+ * Words of a request for services that name none of them, beside
+ * QUESTION_WORDS, BRAND_WORDS and SCOPE_WORDS (see frameworkRequest). A word
+ * that is not listed may be a service or another vendor's, so a search holding
+ * one never lists every covered service ("aws hipaa").
+ */
+const REQUEST_WORDS: ReadonlySet<string> = new Set([
+  "service", "services", "product", "products", "offering", "offerings",
+  "all", "any", "anything", "each", "every", "everything", "both", "either",
+  "only", "just", "list", "show", "give", "find", "get", "see", "display",
+  "tell", "view", "count", "number", "total", "many", "much", "how", "who",
+  "whose", "where", "when", "whats", "whos", "that", "thats", "these", "those",
+  "there", "the", "a", "an", "me", "us", "i", "we", "you", "it", "they", "my",
+  "our", "your", "of", "in", "to", "by", "under", "from", "against", "as",
+  "and", "or", "vs", "versus", "be", "been", "has", "having", "hold", "holds",
+  "could", "should", "would", "will", "may", "must", "want", "need", "know",
+  "use", "used", "using", "pass", "passes", "passed", "satisfy", "satisfies",
+  "cover", "covers", "covered", "covering", "coverage", "include", "includes",
+  "included", "supported", "supporting", "offer", "offers", "approved",
+  "allowed", "available", "audited", "attested", "attestations", "ready",
+  "compatible", "scope", "cert", "certs", "certificate", "certificates",
+  "attest", "report", "reports", "standard", "standards", "framework",
+  "frameworks", "iec", "currently", "already", "now", "today", "please",
+]);
+
+/** Words that turn a request for a framework into one for services without it. */
+const NEGATION_WORDS: ReadonlySet<string> = new Set([
+  "not", "no", "non", "none", "never", "without", "neither", "nor", "cannot",
+  "lack", "lacks", "lacking", "miss", "misses", "missing", "except",
+  "excluding", "exclude", "excludes", "excluded", "outside", "out", "fail", "fails",
+  "failing", "failed", "noncompliant", "uncovered", "unsupported",
+  "uncertified", "dont", "doesnt", "arent", "isnt", "havent", "hasnt", "cant",
+  "wont",
+]);
+
+/** The services a search asks for by framework alone (see frameworkRequest). */
+interface FrameworkRequest {
+  /**
+   * The ways to answer it, each a list of frameworks a service needs all of. A
+   * framework is the columns it may be ticked in.
+   */
+  anyOf: FrameworkKey[][][];
+  /** The frameworks a service must not be ticked for. */
+  noneOf: FrameworkKey[][];
+}
+
+/**
+ * What a search asks for when it names a framework of the matrix and no
+ * service ("hipaa", "which services are hipaa compliant", "hipaa and pci dss"):
+ * every other word is a brand, cloud, compliance, question or request word.
+ * Undefined for any other search. "attestation" is such a word only right after
+ * a framework, and the search "soc 2 attestation" alone keeps meaning Microsoft
+ * Azure Attestation.
+ *
+ * Several frameworks are all needed, unless "or" or "vs" stands between them.
+ * After a negation ("without hipaa", "pci dss but not hipaa") a service must
+ * have none of them. A negation whose frameworks are not clear ("hipaa is
+ * missing and pci dss is covered") asks for nothing, so it never lists a
+ * service as the opposite of what it is.
+ */
+function frameworkRequest(search: string): FrameworkRequest | undefined {
+  const text = search
+    .toLowerCase()
+    .replace(/\b[a-z]+n['’]t\b/g, "not")
+    .replace(/['’](?:s|re|ve|ll|d|m)\b/g, "")
+    // "not yet" is a plain negation; "yet to get hipaa" is one too, left unread.
+    .replace(/\bnot yet\b/g, "not")
+    .replace(/&/g, " and ")
+    .replace(/\bnot (?:only|just)\b/g, " ")
+    .replace(/\bbut (?:also\b|(?=not\b|no\b|non\b|without\b))/g, " ")
+    // "which services are hipaa compliant or not" asks for the covered ones.
+    .replace(/\bor not\W*$/, "")
+    // One column: "soc 1 and 2", "soc 1, 2 or 3".
+    .replace(/\bsoc ?[123](?:(?:\W|and|or)+[123]\b)+/g, "soc")
+    // The column headings: "DE C5", "SG MTCS L3".
+    .replace(/\b(?:au (?=irap\b)|de (?=c5\b)|sg (?=mtcs\b)|es (?=ens\b))/g, "")
+    .replace(/\bmtcs l3\b/g, "mtcs");
+  const { words, named } = frameworksNamedIn(text);
+  if (!named.some(({ columns }) => columns.length > 0)) return undefined;
+
+  const beside = wordsBesideFrameworks(words.join(" "));
+  const isRequest = (word: string) =>
+    REQUEST_WORDS.has(word) ||
+    QUESTION_WORDS.has(word) ||
+    NEGATION_WORDS.has(word);
+  if (
+    !beside.every(
+      (word) => isRequest(word) || SCOPE_WORDS.has(word) || BRAND_WORDS.has(word)
+    )
+  ) {
+    return undefined;
+  }
+  const hasStar = words.includes("csa") || words.includes("star");
+  const isFrameworks = (i: number) =>
+    FRAMEWORK_WORDS.has(words[i - 1]) ||
+    /^(?:[0-9]+|i{1,3}|type)$/.test(words[i - 1] ?? "") ||
+    (hasStar && /^(?:and|or|cert|certification)$/.test(words[i - 1] ?? ""));
+  if (words.some((word, i) => word === "attestation" && !isFrameworks(i))) {
+    return undefined;
+  }
+  if (words.includes("attestation") && !hasStar && !beside.some(isRequest)) {
+    return undefined;
+  }
+
+  const columnsOf = (names: NamedFramework[]) =>
+    names.map(({ columns }) => columns);
+  const isOr = (word: string) => /^(?:or|vs|versus)$/.test(word);
+  const firstNegation = words.findIndex((word) => NEGATION_WORDS.has(word));
+  if (firstNegation < 0) {
+    if (!words.some(isOr)) return { anyOf: [columnsOf(named)], noneOf: [] };
+    // "hipaa, hitrust or pci dss" is any of the three; beside an "and", which
+    // binds closer, each "or" starts another way to answer.
+    if (!words.includes("and")) {
+      return { anyOf: columnsOf(named).map((columns) => [columns]), noneOf: [] };
+    }
+    const ways = new Map<number, NamedFramework[]>();
+    for (const name of named) {
+      const way = words.slice(0, name.at).filter(isOr).length;
+      ways.set(way, [...(ways.get(way) ?? []), name]);
+    }
+    return { anyOf: [...ways.values()].map(columnsOf), noneOf: [] };
+  }
+
+  const unclear: FrameworkRequest = { anyOf: [], noneOf: [] };
+  const wanted = named.filter(({ at }) => at < firstNegation);
+  const unwanted = named.filter(({ at }) => at > firstNegation);
+  // The words from a place up to the next framework named after it.
+  const upToNext = (from: number): string[] | undefined => {
+    const next = Math.min(
+      ...named.filter(({ at }) => at > from).map(({ at }) => at)
+    );
+    return next === Infinity ? undefined : words.slice(from + 1, next);
+  };
+  const isJoin = (word: string) => word === "and" || isOr(word);
+  if (unwanted.length === 0) {
+    // "hipaa not covered": only clear about a single framework.
+    const isSingle = new Set(wanted.map(({ columns }) => columns.join())).size === 1;
+    const negations = words.filter((word) => NEGATION_WORDS.has(word)).length;
+    return isSingle && negations === 1
+      ? { anyOf: [[]], noneOf: columnsOf(wanted) }
+      : unclear;
+  }
+  for (let i = firstNegation; i < words.length; i++) {
+    const between = upToNext(i);
+    const isNegation = NEGATION_WORDS.has(words[i]);
+    // "not without hipaa", and a negation that follows its framework.
+    if (
+      isNegation &&
+      (between === undefined || between.some((word) => NEGATION_WORDS.has(word)))
+    ) {
+      return unclear;
+    }
+    // "without hipaa and with pci dss" turns back to what is wanted.
+    if (
+      isJoin(words[i]) &&
+      between !== undefined &&
+      !between.some((word) => NEGATION_WORDS.has(word)) &&
+      !between.every((word) => FRAMEWORK_WORDS.has(word))
+    ) {
+      return unclear;
+    }
+  }
+  if (
+    wanted.length > 0 &&
+    (/[,;]/.test(text) ||
+      words.some(isOr) ||
+      upToNext(firstNegation)?.some(isJoin))
+  ) {
+    return unclear;
+  }
+  return { anyOf: [columnsOf(wanted)], noneOf: columnsOf(unwanted) };
+}
+
+/** Whether a service answers a request for frameworks in a cloud. */
+function answersRequest(
+  svc: ServiceEntry,
+  request: FrameworkRequest,
+  cloud: CloudToggle
+): boolean {
+  const flags = cloud === "azure" ? svc.azure : svc.azureGovernment;
+  const audited = cloudFrameworks(cloud);
+  const isTicked = (columns: FrameworkKey[]) => columns.some((k) => flags[k]);
+  return (
+    request.anyOf.some((way) => way.every(isTicked)) &&
+    // A framework the source does not audit says nothing about who lacks it.
+    request.noneOf.every(
+      (columns) => columns.some((k) => audited.includes(k)) && !isTicked(columns)
+    )
+  );
 }
 
 /** The framework columns in effect, and why (see shownColumns). */
