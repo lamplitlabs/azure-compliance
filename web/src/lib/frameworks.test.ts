@@ -249,6 +249,7 @@ test("every search alias finds the published service it means", () => {
     "data explorer cluster": "Azure Data Explorer",
     "machine learning workspace": "Microsoft Foundry: Azure Machine Learning",
     "purview account": "Microsoft Purview (Governance)",
+    k8s: "Azure Kubernetes Service (AKS)",
   };
   assert.deepEqual(Object.keys(SEARCH_ALIASES).sort(), Object.keys(expected).sort());
   const names = publishedNames();
