@@ -405,6 +405,11 @@ const FRAMEWORK_WORDS: ReadonlySet<string> = new Set([
   "cmmc", "gdpr",
 ]);
 
+/** Search words that name the Azure Government cloud (see searchedCloud). */
+const GOV_WORDS: ReadonlySet<string> = new Set([
+  "gov", "government", "govcloud", "usgov",
+]);
+
 /**
  * Search words that name a framework, a cloud, or compliance itself rather
  * than a service, so a search of several words leaves them out (see
@@ -415,9 +420,9 @@ const FRAMEWORK_WORDS: ReadonlySet<string> = new Set([
 const SCOPE_WORDS: ReadonlySet<string> = new Set([
   ...FRAMEWORK_WORDS,
   // Clouds, and words about compliance rather than a service.
-  "gov", "government", "govcloud", "usgov", "commercial", "compliance",
-  "compliant", "certification", "certifications", "certified", "attestation",
-  "audit",
+  ...GOV_WORDS,
+  "commercial", "compliance", "compliant", "certification", "certifications",
+  "certified", "attestation", "audit",
 ]);
 
 /**
@@ -474,7 +479,7 @@ function searchedService(question: string): { service: string; named: string } {
           hasService &&
           i > 0 &&
           word === "azure" &&
-          /^(gov|government|commercial)$/.test(kept[i + 1] ?? "")
+          (GOV_WORDS.has(kept[i + 1]) || kept[i + 1] === "commercial")
         )
     )
     .join(" ");
@@ -921,14 +926,23 @@ function servicesNamedIn(search: string, names: PublishedNames): string[] {
  * a compliance filter other than "all", that filter chooses from every service
  * instead, so "hipaa" with "none" lists those without it. A search for the
  * services without a framework keeps its own rows under every filter.
+ *
+ * A search that names only the Government cloud ("azure government") lists
+ * what an empty search lists (see namesOnlyGovernment).
  */
 export function filterServices(
   services: ServiceEntry[],
-  search: string,
+  typed: string,
   cloud: CloudToggle,
   compliance: ComplianceFilter,
   frameworks: FrameworkKey[]
 ): ServiceEntry[] {
+  const search = withShortCloudName(typed, services);
+  if (namesOnlyGovernment(search)) {
+    return services.filter((svc) =>
+      passesFilter(svc, cloud, compliance, frameworks)
+    );
+  }
   const request = frameworkRequest(search);
   if (request !== undefined) {
     const isFiltered = ["compliant", "partial", "none"].includes(compliance);
@@ -1219,6 +1233,141 @@ const NEGATION_WORDS: ReadonlySet<string> = new Set([
   "uncertified", "dont", "doesnt", "arent", "isnt", "havent", "hasnt", "cant",
   "wont",
 ]);
+
+/**
+ * Words that may stand between a negation and the cloud it leaves out ("not
+ * available in the azure government cloud"). Any other word takes the negation
+ * for itself: "without hipaa in government" and "not compliant in government"
+ * still ask about Azure Government.
+ */
+const CLOUD_LINK_WORDS: ReadonlySet<string> = new Set([
+  ...BRAND_WORDS, ...GOV_WORDS, "commercial", "cloud", "us", "the", "a", "any",
+  "in", "on", "for", "to", "of", "from", "by", "with", "at", "under", "inside",
+  "within", "part", "and", "or", "only", "just", "yet", "service", "services",
+  "available", "offered", "supported", "show", "list", "include", "including",
+  "want", "need", "use",
+]);
+
+/** Whether a search names a cloud by one of its words without leaving it out. */
+function namesCloud(search: string, cloudWords: ReadonlySet<string>): boolean {
+  const clauses = search
+    .toLowerCase()
+    .replace(/\b[a-z]+n['’]t\b/g, "not")
+    // "is key vault hipaa compliant or not in government" leaves nothing out.
+    .replace(/\bor not\b/g, " ")
+    .replace(/\b(?:(?:other|rather) than|instead of|(?:apart|aside) from)\b/g, "not")
+    .replace(/\b(?:all|anything|everything) but\b/g, "not")
+    .split(/[,;:.!?()]/);
+  return clauses.some((clause) => {
+    const words = searchWords(clause).trim().split(" ");
+    return words.some((word, i) => {
+      if (!cloudWords.has(word)) return false;
+      const before = words
+        .slice(0, i)
+        .reverse()
+        .find((other) => !CLOUD_LINK_WORDS.has(other));
+      const after = words.slice(i + 1).join(" ");
+      return (
+        !NEGATION_WORDS.has(before ?? "") &&
+        !/^(?:cloud )?(?:is |are )?(?:excluded|not included)\b/.test(after)
+      );
+    });
+  });
+}
+
+const COMMERCIAL_WORDS: ReadonlySet<string> = new Set(["commercial"]);
+
+/**
+ * The cloud a search names: "gov" for one that holds a word of GOV_WORDS
+ * ("hipaa azure government"), else null. Only whole words count, so
+ * "governance" names no cloud. Neither does a search that leaves the cloud out
+ * ("not in government"), nor one that names both ("commercial vs government"),
+ * since the matrix shows one cloud at a time.
+ */
+export function searchedCloud(search: string): CloudToggle | null {
+  return namesCloud(search, GOV_WORDS) && !namesCloud(search, COMMERCIAL_WORDS)
+    ? "gov"
+    : null;
+}
+
+/**
+ * The cloud the matrix shows: the one picked with the toggle or set by the
+ * link, else the one the search names, else Azure.
+ */
+export function shownCloud(
+  picked: CloudToggle | null,
+  search: string
+): CloudToggle {
+  return picked ?? searchedCloud(search) ?? "azure";
+}
+
+/**
+ * The line that says which cloud is shown when the search names one, or null
+ * when it names none or the picked cloud is the named one. `switchTo` names
+ * the searched cloud a picked one hides, for the button that shows it.
+ */
+export function cloudNote(
+  picked: CloudToggle | null,
+  search: string
+): { text: string; switchTo: string | null } | null {
+  const searched = searchedCloud(search);
+  if (searched === null || searched === picked) return null;
+  const { name } = cloudSource(searched);
+  if (picked === null) {
+    return {
+      text: `Showing ${name} because your search names it.`,
+      switchTo: null,
+    };
+  }
+  return {
+    text: `The cloud shown is ${cloudSource(picked).name}, picked with the toggle or set by the link. Your search names ${name}.`,
+    switchTo: name,
+  };
+}
+
+/**
+ * A search with "us government" and "government cloud" read as "government", so
+ * "us" and "cloud" do not look for services. "cloud" stays when it starts a
+ * service's name ("gov cloud shell"), except "gov cloud services", which asks
+ * for the services of that cloud.
+ */
+function withShortCloudName(search: string, services: ServiceEntry[]): string {
+  return search
+    .replace(/\bus[\s-]+(?=gov(?:ernment)?\b)/gi, "")
+    .replace(
+      /\b((?:us)?gov(?:ernment)?)[\s-]+cloud\b(?=\s*([a-z0-9]*))/gi,
+      (phrase: string, gov: string, next: string) => {
+        const name = ` cloud ${next.toLowerCase()} `;
+        const isName =
+          next !== "" &&
+          !/^services?$/i.test(next) &&
+          services.some((svc) => searchWords(svc.serviceName).includes(name));
+        return isName ? phrase : gov;
+      }
+    );
+}
+
+/**
+ * Whether a search names the Government cloud and nothing to look for in it:
+ * no service and no framework ("gov", "services in azure government").
+ */
+function namesOnlyGovernment(search: string): boolean {
+  return (
+    searchedCloud(search) === "gov" &&
+    searchWords(search)
+      .trim()
+      .split(" ")
+      .every(
+        (word) =>
+          BRAND_WORDS.has(word) ||
+          REQUEST_WORDS.has(word) ||
+          QUESTION_WORDS.has(word) ||
+          (SCOPE_WORDS.has(word) &&
+            !FRAMEWORK_WORDS.has(word) &&
+            word !== "attestation")
+      )
+  );
+}
 
 /** The services a search asks for by framework alone (see frameworkRequest). */
 interface FrameworkRequest {
