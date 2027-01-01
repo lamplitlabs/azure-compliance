@@ -277,6 +277,7 @@ function matchesText(serviceName: string, search: string): boolean {
     return true;
   }
   const words = searchWords(search).trim().split(" ");
+  if (namesAlias(words, nameWords)) return true;
   const foldedName = foldSearchText(serviceName);
   const isTypoOfNameWord = (word: string) =>
     nameList.some((nameWord) => isOneTypoFrom(word, nameWord));
@@ -321,6 +322,25 @@ function matchesText(serviceName: string, search: string): boolean {
       isAliasOfName(stem) ||
       isTypoOfNameWord(word)
     );
+  });
+}
+
+/**
+ * Whether the words of a search, brand words aside, are one alias of a name,
+ * typed as listed or with its last word plural: "azure function app" and
+ * "storage accounts" read as "function app" and "storage account" do. The
+ * alias is matched exactly, so a singular of three letters is enough ("acrs").
+ */
+function namesAlias(words: string[], nameWords: string): boolean {
+  const own = words.filter((word) => !BRAND_WORDS.has(word));
+  // Both ways: "azure security center" is listed with its brand.
+  return [words, own].some((typed) => {
+    const last = typed[typed.length - 1];
+    if (last === undefined) return false;
+    return [last, singularStem(last, 3) ?? last].some((end) => {
+      const target = FOLDED_ALIASES.get([...typed.slice(0, -1), end].join(""));
+      return target !== undefined && nameWords.includes(target);
+    });
   });
 }
 

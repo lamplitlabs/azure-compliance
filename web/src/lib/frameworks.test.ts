@@ -555,6 +555,34 @@ test("a flexible server search lists only its database service", () => {
   }
 });
 
+test("every search alias also lists its rows typed plural or with a brand word", () => {
+  const names = publishedNames();
+  for (const alias of Object.keys(SEARCH_ALIASES)) {
+    const target = ` ${SEARCH_ALIASES[alias].toLowerCase().replace(/[^a-z0-9]+/g, " ")} `;
+    const wanted = names.filter((name) =>
+      ` ${name.toLowerCase().replace(/[^a-z0-9]+/g, " ")} `.includes(target)
+    );
+    const branded = /^(azure|microsoft) /.test(alias);
+    const typed = branded ? [] : [`azure ${alias}`, `microsoft ${alias}`];
+    // A last word of two letters ("azure ad", "sql mi") has no plural to type.
+    if (!alias.endsWith("s") && !/ [a-z]{2}$/.test(alias)) {
+      const plural = /[^aeiou]y$/.test(alias)
+        ? `${alias.slice(0, -1)}ies`
+        : /(ch|sh|x)$/.test(alias)
+          ? `${alias}es`
+          : `${alias}s`;
+      typed.push(plural);
+      if (!branded) typed.push(`azure ${plural}`);
+    }
+    for (const search of typed) {
+      const got = searchNamesFor(search, names);
+      for (const name of wanted) {
+        assert.ok(got.includes(name), `${JSON.stringify(search)} misses ${name}`);
+      }
+    }
+  }
+});
+
 test("no alias lists more than 25 published rows", () => {
   const names = publishedNames();
   for (const alias of Object.keys(SEARCH_ALIASES)) {
