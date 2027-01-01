@@ -200,7 +200,7 @@ print(soc_gov)`}
                   <tr>
                     <td className="px-3 py-2 font-mono text-[11px]">cloud</td>
                     <td className="px-3 py-2 font-mono text-[11px] text-muted-foreground">azure | gov</td>
-                    <td className="px-3 py-2 text-muted-foreground">Filter by cloud</td>
+                    <td className="px-3 py-2 text-muted-foreground">Cloud to show; Azure if neither this nor the search names one</td>
                   </tr>
                   <tr>
                     <td className="px-3 py-2 font-mono text-[11px]">report</td>
