@@ -1098,7 +1098,8 @@ export interface ShownColumns {
   /**
    * Where the columns come from: the menu or a link ("picked"), the search
    * ("search"), the audited columns in place of a searched framework this
-   * cloud does not audit ("fallback"), or neither ("default", Germany C5).
+   * cloud does not audit ("fallback"), or neither ("default": Germany C5, or
+   * all audited columns when the search asks for certifications).
    */
   from: "picked" | "search" | "fallback" | "default";
   /** The audited columns the search names, shown or not. */
@@ -1114,7 +1115,9 @@ export interface ShownColumns {
  * set by a link (`picked`), else those the search names, else Germany C5. A
  * framework the cloud does not audit never becomes an all-dash column: it
  * falls back to all audited ones (see effectiveReport), unless the search
- * names another that is audited.
+ * names another that is audited. A search that says "certification" or
+ * "certifications" and names no framework ("what certifications does key vault
+ * have") asks about every framework, so it shows all audited columns too.
  */
 export function shownColumns(
   cloud: CloudToggle,
@@ -1142,7 +1145,10 @@ export function shownColumns(
     return { frameworks: searched, menu, from: "search", ...rest };
   }
   if (columns.length > 0) return single(columns[0], "fallback");
-  return single("germanyC5", "default");
+  const asksForCertifications =
+    noColumn.length === 0 &&
+    / certifications? /.test(searchWords(search));
+  return single(asksForCertifications ? "all" : "germanyC5", "default");
 }
 
 /**
