@@ -98,6 +98,7 @@ export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   "azure cognitive search": "AI Search",
   "azure search": "AI Search",
   aci: "Container Instances",
+  k8s: "Kubernetes",
   // Abbreviations and former names the published report never prints.
   acr: "Container Registry",
   apim: "API Management",
