@@ -529,9 +529,17 @@ const QUESTION_WORDS: ReadonlySet<string> = new Set([
   "not",
 ]);
 
+/** The question words a "the" may follow (see withoutQuestionWords). */
+const WORDS_BEFORE_THE: ReadonlySet<string> = new Set([
+  "is", "does", "do", "are", "can",
+]);
+
 /**
  * A question read as the service it asks about: the search without its
- * QUESTION_WORDS ("is key vault hipaa compliant" reads "key vault hipaa").
+ * QUESTION_WORDS ("is key vault hipaa compliant" reads "key vault hipaa") and
+ * without a "the" right after one of WORDS_BEFORE_THE ("is the bot service hipaa
+ * compliant" reads "bot service hipaa"). Any other "the" stays: "which of the
+ * services" names no service.
  * Undefined when it holds none of them, or when what is left names no service:
  * nothing, or only frameworks, clouds, brand words and the word "service"
  * ("which services are hipaa compliant" asks about every row, not about the
@@ -541,7 +549,11 @@ const QUESTION_WORDS: ReadonlySet<string> = new Set([
  */
 function withoutQuestionWords(search: string): string | undefined {
   const words = searchWords(search).trim().split(" ");
-  const left = words.filter((word) => !QUESTION_WORDS.has(word));
+  const left = words.filter(
+    (word, i) =>
+      !QUESTION_WORDS.has(word) &&
+      !(word === "the" && WORDS_BEFORE_THE.has(words[i - 1]))
+  );
   if (left.length === words.length) return undefined;
   const text = left.join(" ");
   if (asksForAttestation(text)) return text;
