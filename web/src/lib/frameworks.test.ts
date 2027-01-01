@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 
 import {
   cloudFrameworks,
+  cloudNote,
   cloudSource,
   columnsFileKey,
   columnsNote,
@@ -12,7 +13,9 @@ import {
   foldSearchText,
   matchesSearch,
   SEARCH_ALIASES,
+  searchedCloud,
   searchedFrameworks,
+  shownCloud,
   shownColumns,
   unauditedFrameworks,
   visibleFrameworks,
@@ -1290,4 +1293,123 @@ test("a follow-up question about 'it' adds no services of its own", () => {
   ]) {
     assert.deepEqual(rowsFor(search), ["Azure Key Vault"], search);
   }
+});
+
+test("hipaa azure government shows the gov cloud and its 146 HIPAA services", () => {
+  const covered = servicesWhere((f) => f.hipaaBaa, "gov");
+  assert.equal(covered.length, 146);
+  for (const search of [
+    "hipaa azure government",
+    "hipaa services in azure government",
+    "HIPAA Gov",
+    "hipaa govcloud",
+    "hipaa usgov",
+    "hipaa us government",
+    "hipaa government cloud",
+    "which government cloud services are hipaa compliant",
+  ]) {
+    const cloud = shownCloud(null, search);
+    assert.equal(cloud, "gov", search);
+    assert.deepEqual(rowsFor(search, cloud), covered, search);
+  }
+});
+
+test("a search that names only the Government cloud lists its whole view", () => {
+  const all = publishedServices.map((s) => s.serviceName);
+  for (const search of [
+    "azure government", "government", "gov", "govcloud", "usgov", "us gov",
+    "azure government cloud", "gov cloud services",
+    "which services are in azure government",
+  ]) {
+    assert.equal(shownCloud(null, search), "gov", search);
+    assert.deepEqual(rowsFor(search, "gov"), all, search);
+  }
+  // A service beside the cloud is still looked for.
+  const services: Record<string, string> = {
+    "key vault us gov": "Azure Key Vault",
+    "government cloud key vault": "Azure Key Vault",
+    "gov cloud shell": "Azure Cloud Shell",
+    "azure government attestation": "Microsoft Azure Attestation",
+  };
+  for (const [search, service] of Object.entries(services)) {
+    assert.equal(shownCloud(null, search), "gov", search);
+    assert.deepEqual(rowsFor(search, "gov"), [service], search);
+  }
+});
+
+test("a search without a cloud word, or with one inside a word, keeps the chosen cloud", () => {
+  for (const search of [
+    "", "hipaa", "key vault", "azure", "governance", "purview governance",
+    "Microsoft Purview (Governance)", "nongovernmental", "azure commercial",
+  ]) {
+    assert.equal(searchedCloud(search), null, search);
+    assert.equal(shownCloud(null, search), "azure", search);
+    assert.equal(shownCloud("gov", search), "gov", search);
+  }
+});
+
+test("a search that leaves the Government cloud out keeps the chosen cloud", () => {
+  for (const search of [
+    "not in government",
+    "hipaa not in government",
+    "hipaa but not in the azure government cloud",
+    "services that aren't in azure government",
+    "key vault not available in gov",
+    "non-government hipaa",
+    "hipaa without azure government",
+    "hipaa except us gov",
+    "hipaa outside of government",
+    "hipaa other than government",
+    "everything but government",
+    "don't show government",
+    "hipaa, government excluded",
+    "not in commercial or government",
+    // Both clouds: the matrix shows one at a time.
+    "hipaa commercial vs government",
+  ]) {
+    assert.equal(searchedCloud(search), null, search);
+    assert.equal(shownCloud(null, search), "azure", search);
+    assert.equal(shownCloud("gov", search), "gov", search);
+  }
+});
+
+test("a negation about something else still names the Government cloud", () => {
+  for (const search of [
+    "services without hipaa in azure government",
+    "azure government services not hipaa compliant",
+    "hipaa not covered in azure government",
+  ]) {
+    assert.equal(searchedCloud(search), "gov", search);
+    assert.deepEqual(
+      rowsFor(search, "gov"),
+      servicesWhere((f) => !f.hipaaBaa, "gov"),
+      search
+    );
+  }
+  for (const search of [
+    "is key vault hipaa compliant or not in government",
+    "government not commercial",
+    "not in azure, in government",
+    "not commercial but government",
+  ]) {
+    assert.equal(searchedCloud(search), "gov", search);
+  }
+});
+
+test("a picked cloud wins over the searched one, and the note offers the other", () => {
+  const search = "hipaa azure government";
+  assert.equal(shownCloud("azure", search), "azure");
+  assert.deepEqual(cloudNote("azure", search), {
+    text: "The cloud shown is Azure, picked with the toggle or set by the link. Your search names Azure Government.",
+    switchTo: "Azure Government",
+  });
+  assert.deepEqual(cloudNote(null, search), {
+    text: "Showing Azure Government because your search names it.",
+    switchTo: null,
+  });
+  assert.equal(cloudNote("gov", search), null);
+  // Clearing the cloud's words goes back to the cloud shown before them.
+  assert.equal(shownCloud(null, "hipaa"), "azure");
+  assert.equal(cloudNote(null, "hipaa"), null);
+  assert.equal(cloudNote("azure", "hipaa not in government"), null);
 });
