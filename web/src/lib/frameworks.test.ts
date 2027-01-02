@@ -223,6 +223,7 @@ test("every search alias finds the published service it means", () => {
     "sql mi": "Azure SQL Managed Instance",
     "sql db": "Azure SQL Database",
     "function app": "Azure Functions",
+    "functions app": "Azure Functions",
     "storage account": "Azure Storage: Blobs (incl. Azure Data Lake Storage Gen 2)",
     "log analytics workspace": "Azure Monitor",
     "application insights": "Azure Monitor",
