@@ -291,54 +291,127 @@ func TestGetServiceNamesWhitespaceOnlyName(t *testing.T) {
 	}
 }
 
+// replyEntry is one complete entry of a batch reply: every framework of both
+// clouds is present, true for the listed keys.
+func replyEntry(t *testing.T, name string, azure, gov []string) map[string]any {
+	t.Helper()
+	cloud := func(on []string) map[string]any {
+		out := map[string]any{}
+		for _, tag := range frameworkTags(t) {
+			out[tag] = contains(on, tag)
+		}
+		return out
+	}
+	return map[string]any{"serviceName": name, "azure": cloud(azure), "azureGovernment": cloud(gov)}
+}
+
+// batchReply is the content of a batch reply holding entries.
+func batchReply(t *testing.T, entries ...map[string]any) string {
+	t.Helper()
+	b, err := json.Marshal(map[string]any{"sourceDocument": "doc", "verifiedDate": "2026-01-01", "entries": entries})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// without returns e with key removed, from one cloud object when cloud is set.
+func without(e map[string]any, cloud, key string) map[string]any {
+	if cloud == "" {
+		delete(e, key)
+	} else {
+		delete(e[cloud].(map[string]any), key)
+	}
+	return e
+}
+
+// with returns e with key set to value, in one cloud object when cloud is set.
+func with(e map[string]any, cloud, key string, value any) map[string]any {
+	if cloud == "" {
+		e[key] = value
+	} else {
+		e[cloud].(map[string]any)[key] = value
+	}
+	return e
+}
+
 func TestGetComplianceEntries(t *testing.T) {
+	// The batch asks for these two; vault and cdn are their correct entries.
+	asked := []string{"Azure Key Vault", "Azure CDN"}
+	vault := func() map[string]any {
+		return replyEntry(t, "Azure Key Vault", []string{"iso27001_27018", "soc1_2_3", "spainEnsHigh"}, []string{"hipaaBaa"})
+	}
+	cdn := func() map[string]any { return replyEntry(t, "Azure CDN", []string{"pciDss"}, nil) }
+	want := []report.ServiceEntry{
+		{
+			ServiceName:     "Azure Key Vault",
+			Azure:           report.ComplianceFrameworks{Iso27001_27018: true, Soc1_2_3: true, SpainEnsHigh: true},
+			AzureGovernment: report.ComplianceFrameworks{HipaaBaa: true},
+		},
+		{ServiceName: "Azure CDN", Azure: report.ComplianceFrameworks{PciDss: true}},
+	}
+
 	tests := []struct {
 		name    string
 		content string
-		want    []report.ServiceEntry
-		wantErr bool
+		// wantErr lists what the error must say; empty means the reply is
+		// correct and reads as want.
+		wantErr []string
 	}{
-		{
-			name:    "flags for both clouds",
-			content: `{"sourceDocument":"doc","verifiedDate":"2026-01-01","entries":[{"serviceName":"Azure Key Vault","azure":{"iso27001_27018":true,"soc1_2_3":true,"spainEnsHigh":true},"azureGovernment":{"hipaaBaa":true}}]}`,
-			want: []report.ServiceEntry{{
-				ServiceName:     "Azure Key Vault",
-				Azure:           report.ComplianceFrameworks{Iso27001_27018: true, Soc1_2_3: true, SpainEnsHigh: true},
-				AzureGovernment: report.ComplianceFrameworks{HipaaBaa: true},
-			}},
-		},
+		{name: "flags for both clouds", content: batchReply(t, vault(), cdn())},
 		{
 			name:    "missing government block means all false",
-			content: `{"entries":[{"serviceName":"Azure CDN","azure":{"pciDss":true}}]}`,
-			want:    []report.ServiceEntry{{ServiceName: "Azure CDN", Azure: report.ComplianceFrameworks{PciDss: true}}},
+			content: batchReply(t, vault(), without(cdn(), "", "azureGovernment")),
+			wantErr: []string{"'Azure CDN' has no frameworks object in azureGovernment"},
 		},
 		{
 			name:    "unknown fields ignored",
-			content: `{"entries":[{"serviceName":"Azure DNS","azure":{"madeUpFramework":true},"note":"x"}]}`,
-			want:    []report.ServiceEntry{{ServiceName: "Azure DNS"}},
+			content: batchReply(t, with(vault(), "azure", "madeUpFramework", true), with(cdn(), "", "note", "x")),
 		},
-		{name: "no entries", content: `{"entries":[]}`, want: []report.ServiceEntry{}},
-		{name: "content not JSON", content: `I could not read the table.`, wantErr: true},
-		{name: "flag as string", content: `{"entries":[{"serviceName":"A","azure":{"pciDss":"yes"}}]}`, wantErr: true},
-		{name: "truncated JSON", content: `{"entries":[{"serviceName":"A"`, wantErr: true},
+		{name: "no entries", content: `{"entries":[]}`, wantErr: []string{"'Azure Key Vault' has no entry", "'Azure CDN' has no entry"}},
+		{name: "content not JSON", content: `I could not read the table.`, wantErr: []string{"failed to parse"}},
+		{name: "flag as string", content: batchReply(t, vault(), with(cdn(), "azure", "pciDss", "yes")), wantErr: []string{"'Azure CDN' has no true or false for pciDss in azure"}},
+		{name: "truncated JSON", content: `{"entries":[{"serviceName":"A"`, wantErr: []string{"failed to parse"}},
+
+		{name: "service left out", content: batchReply(t, vault()), wantErr: []string{"'Azure CDN' has no entry"}},
+		{name: "service under another name", content: batchReply(t, vault(), with(cdn(), "", "serviceName", "Azure CDN Premium")), wantErr: []string{"'Azure CDN' has no entry"}},
+		{name: "missing azure block", content: batchReply(t, without(vault(), "", "azure"), cdn()), wantErr: []string{"'Azure Key Vault' has no frameworks object in azure"}},
+		{name: "null cloud block", content: batchReply(t, vault(), with(cdn(), "", "azureGovernment", nil)), wantErr: []string{"'Azure CDN' has no frameworks object in azureGovernment"}},
+		{name: "missing azure framework", content: batchReply(t, without(vault(), "azure", "hitrust"), cdn()), wantErr: []string{"'Azure Key Vault' has no true or false for hitrust in azure"}},
+		{name: "missing government framework", content: batchReply(t, without(vault(), "azureGovernment", "hipaaBaa"), cdn()), wantErr: []string{"'Azure Key Vault' has no true or false for hipaaBaa in azureGovernment"}},
+		{name: "null framework", content: batchReply(t, vault(), with(cdn(), "azure", "soc1_2_3", nil)), wantErr: []string{"'Azure CDN' has no true or false for soc1_2_3 in azure"}},
+		{name: "blank service", content: batchReply(t, vault(), replyEntry(t, "Azure CDN", nil, nil)), wantErr: []string{"'Azure CDN' has no framework in either cloud"}},
+		{name: "entry nobody asked for is dropped", content: batchReply(t, vault(), replyEntry(t, "Azure Invented Service", []string{"pciDss"}, nil), cdn())},
+		{name: "damaged entry nobody asked for is dropped", content: batchReply(t, vault(), map[string]any{"serviceName": "Azure Invented Service"}, cdn())},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			fake := &fakeOpenAI{}
 			srv := fake.server(t, func(azureOpenAIRequest) (int, string) { return 200, completion(t, tt.content) })
 
-			got, err := getComplianceEntries(srv.URL, "k", "d", "PDF TEXT", []string{"Azure Key Vault", "Azure CDN"})
-			if tt.wantErr {
+			got, err := getComplianceEntries(srv.URL, "k", "d", "PDF TEXT", asked)
+			if len(tt.wantErr) > 0 {
 				if err == nil {
 					t.Fatalf("got %+v, want error", got)
+				}
+				for _, w := range tt.wantErr {
+					if !strings.Contains(err.Error(), w) {
+						t.Errorf("err = %v, want containing %q", err, w)
+					}
+				}
+				if len(fake.requests) != maxRetries {
+					t.Errorf("asked %d times, want %d", len(fake.requests), maxRetries)
 				}
 				return
 			}
 			if err != nil {
 				t.Fatalf("err = %v", err)
 			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("got %+v, want %+v", got, tt.want)
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %+v, want %+v", got, want)
+			}
+			if len(fake.requests) != 1 {
+				t.Errorf("asked %d times, want 1", len(fake.requests))
 			}
 			user := fake.requests[0].Messages[len(fake.requests[0].Messages)-1].Content
 			for _, w := range []string{"PDF TEXT", "1. Azure Key Vault\n", "2. Azure CDN\n"} {
@@ -347,6 +420,147 @@ func TestGetComplianceEntries(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestGetComplianceEntriesAsksAgain checks that a damaged reply followed by a
+// good one costs one more request and publishes the good one.
+func TestGetComplianceEntriesAsksAgain(t *testing.T) {
+	good := batchReply(t, replyEntry(t, "Azure DNS", []string{"pciDss"}, []string{"hipaaBaa"}))
+	for name, damaged := range map[string]string{
+		"service left out":     `{"entries":[]}`,
+		"missing cloud object": batchReply(t, without(replyEntry(t, "Azure DNS", []string{"pciDss"}, nil), "", "azureGovernment")),
+		"truncated JSON":       good[:len(good)/2],
+	} {
+		t.Run(name, func(t *testing.T) {
+			fake := &fakeOpenAI{}
+			replies := []string{damaged, good}
+			srv := fake.server(t, func(azureOpenAIRequest) (int, string) {
+				next := replies[0]
+				if len(replies) > 1 {
+					replies = replies[1:]
+				}
+				return 200, completion(t, next)
+			})
+			got, err := getComplianceEntries(srv.URL, "k", "d", "PDF TEXT", []string{"Azure DNS"})
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			want := []report.ServiceEntry{{
+				ServiceName:     "Azure DNS",
+				Azure:           report.ComplianceFrameworks{PciDss: true},
+				AzureGovernment: report.ComplianceFrameworks{HipaaBaa: true},
+			}}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %+v, want %+v", got, want)
+			}
+			if len(fake.requests) != 2 {
+				t.Errorf("asked %d times, want 2", len(fake.requests))
+			}
+		})
+	}
+}
+
+// TestGetComplianceEntriesNames covers the spellings of a service name a
+// correct reply may use, and those that must not pass for an asked service.
+func TestGetComplianceEntriesNames(t *testing.T) {
+	const natGateway = "Azure NAT Gateway (formerly Virtual Network Address Translation (NAT))"
+	tests := []struct {
+		name    string
+		asked   []string
+		replied []string
+		// want is the published name per kept entry; wantMissing is the
+		// service the error must name instead.
+		want        []string
+		wantMissing string
+	}{
+		{name: "other case and spacing", asked: []string{"Azure Key Vault"}, replied: []string{" AZURE  key vault "}, want: []string{"Azure Key Vault"}},
+		{name: "no leading Azure", asked: []string{"Azure Chaos Studio"}, replied: []string{"Chaos Studio"}, want: []string{"Azure Chaos Studio"}},
+		{name: "asked without leading Azure", asked: []string{"Chaos Studio"}, replied: []string{"Azure Chaos Studio"}, want: []string{"Chaos Studio"}},
+		{name: "hyphen as space", asked: []string{"Azure Arc-enabled servers"}, replied: []string{"Azure Arc enabled servers"}, want: []string{"Azure Arc-enabled servers"}},
+		{name: "hyphen as dash", asked: []string{"Microsoft Foundry: Azure Vision - Face"}, replied: []string{"Microsoft Foundry: Azure Vision \u2013 Face"}, want: []string{"Microsoft Foundry: Azure Vision - Face"}},
+		{name: "hyphen left out", asked: []string{"Azure Multi-Factor Authentication"}, replied: []string{"Azure Multifactor Authentication"}, want: []string{"Azure Multi-Factor Authentication"}},
+		{name: "two names merged into one", asked: []string{"Azure Arc-enabled servers", "Azure Arc enabled servers"}, replied: []string{"Azure Arc enabled servers"}, want: []string{"Azure Arc-enabled servers"}},
+
+		{name: "no trailing formerly", asked: []string{"Azure Stack Edge (formerly Data Box Edge)"}, replied: []string{"Azure Stack Edge"}, want: []string{"Azure Stack Edge (formerly Data Box Edge)"}},
+		{name: "no trailing nested formerly", asked: []string{natGateway}, replied: []string{"NAT Gateway"}, want: []string{natGateway}},
+		{name: "two services fit the short name", asked: []string{"Azure Edge (Private)", "Azure Edge (Public)"}, replied: []string{"Azure Edge (Private)", "Azure Edge"}, wantMissing: "Azure Edge (Public)"},
+		{name: "short name is a service of its own", asked: []string{"Azure Edge", "Azure Edge (Public)"}, replied: []string{"Azure Edge"}, wantMissing: "Azure Edge (Public)"},
+		// "Azure Edge" may be a row of another batch, so its ticks must not
+		// be merged into the service that has its own entry.
+		{name: "short name beside the full one", asked: []string{"Azure Edge (Public)"}, replied: []string{"Azure Edge", "Azure Edge (Public)"}, want: []string{"Azure Edge (Public)"}},
+		{name: "another trailing parenthesis", asked: []string{"Azure Edge (Public)"}, replied: []string{"Azure Edge (Private)"}, wantMissing: "Azure Edge (Public)"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var entries []map[string]any
+			for _, name := range tt.replied {
+				entries = append(entries, replyEntry(t, name, []string{"pciDss"}, nil))
+			}
+			fake := &fakeOpenAI{}
+			srv := fake.server(t, func(azureOpenAIRequest) (int, string) { return 200, completion(t, batchReply(t, entries...)) })
+			got, err := getComplianceEntries(srv.URL, "k", "d", "PDF TEXT", tt.asked)
+			if tt.wantMissing != "" {
+				if w := fmt.Sprintf("'%s' has no entry", tt.wantMissing); err == nil || !strings.Contains(err.Error(), w) {
+					t.Fatalf("got %+v, err = %v, want error containing %q", got, err, w)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("err = %v", err)
+			}
+			var names []string
+			for _, e := range got {
+				names = append(names, e.ServiceName)
+			}
+			if !reflect.DeepEqual(names, tt.want) {
+				t.Errorf("names = %q, want %q", names, tt.want)
+			}
+		})
+	}
+}
+
+// TestSharedEntryMatchesBuild keeps the parser's idea of "one service" in step
+// with report.Build: two asked names may share one entry only when Build would
+// merge them into one row, or a service would vanish from the matrix unseen.
+func TestSharedEntryMatchesBuild(t *testing.T) {
+	for _, pair := range [][2]string{
+		{"Azure Arc-enabled servers", "Azure Arc enabled servers"},
+		{"Azure Vision - Face", "Azure Vision \u2013 Face"},
+		{"Azure Event Hubs", "Azure EventHubs"},
+		{"Azure Edge", "Azure Edge (Public)"},
+		{"Azure DNS", "Azure CDN"},
+	} {
+		t.Run(pair[0]+" and "+pair[1], func(t *testing.T) {
+			rows := report.Build(&report.ComplianceInput{Entries: []report.ServiceEntry{{ServiceName: pair[0]}, {ServiceName: pair[1]}}}, "", "").Services
+
+			fake := &fakeOpenAI{}
+			reply := batchReply(t, replyEntry(t, pair[0], []string{"pciDss"}, nil))
+			srv := fake.server(t, func(azureOpenAIRequest) (int, string) { return 200, completion(t, reply) })
+			_, err := getComplianceEntries(srv.URL, "k", "d", "PDF TEXT", pair[:])
+			if merged := len(rows) == 1; merged != (err == nil) {
+				t.Errorf("Build merges the names: %v, but one entry for both gives err = %v", merged, err)
+			}
+		})
+	}
+}
+
+// TestParsePDFNamesServiceLeftOut checks that a service missing from every
+// reply stops the parse, and so the sync, with an error naming it.
+func TestParsePDFNamesServiceLeftOut(t *testing.T) {
+	fake := &fakeOpenAI{}
+	srv := fake.server(t, func(req azureOpenAIRequest) (int, string) {
+		if isNamesRequest(req) {
+			return 200, completion(t, `{"serviceNames":["Azure DNS","Azure Key Vault"]}`)
+		}
+		return 200, completion(t, batchReply(t, replyEntry(t, "Azure DNS", []string{"pciDss"}, nil)))
+	})
+	got, err := ParsePDF(buildPDF(t, "x"), srv.URL, "k", "d")
+	if err == nil || !strings.Contains(err.Error(), "'Azure Key Vault' has no entry") {
+		t.Fatalf("got %+v, err = %v, want an error naming Azure Key Vault", got, err)
+	}
+	if want := 1 + maxRetries; len(fake.requests) != want {
+		t.Errorf("server saw %d requests, want %d", len(fake.requests), want)
 	}
 }
 

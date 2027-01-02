@@ -7,10 +7,13 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"reflect"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
+	"github.com/lamplitlabs/azure-compliance/internal/normalizer"
 	"github.com/lamplitlabs/azure-compliance/internal/report"
 	"github.com/ledongthuc/pdf"
 )
@@ -209,6 +212,10 @@ func getServiceNames(endpoint, apiKey, deployment, pdfText string) ([]string, er
 	return unique, nil
 }
 
+// getComplianceEntries asks the model for the ticks of serviceNames and returns
+// them once a reply passes readBatchReply. A damaged reply is asked for again,
+// at most maxRetries replies in all; the error then says what the last one
+// lacked, so the sync stops instead of publishing a gap as "not covered".
 func getComplianceEntries(endpoint, apiKey, deployment, pdfText string, serviceNames []string) ([]report.ServiceEntry, error) {
 	var serviceList strings.Builder
 	for i, name := range serviceNames {
@@ -235,20 +242,193 @@ Extract compliance data ONLY for these specific services:
 
 	schema := json.RawMessage(getResponseSchema())
 
-	content, err := callAzureOpenAI(endpoint, apiKey, deployment, messages, &responseFormat{
-		Type:       "json_schema",
-		JSONSchema: schema,
-	})
-	if err != nil {
-		return nil, err
+	var lastErr error
+	for reply := 1; reply <= maxRetries; reply++ {
+		content, err := callAzureOpenAI(endpoint, apiKey, deployment, messages, &responseFormat{
+			Type:       "json_schema",
+			JSONSchema: schema,
+		})
+		if err != nil {
+			return nil, err
+		}
+		entries, err := readBatchReply(content, serviceNames)
+		if err == nil {
+			return entries, nil
+		}
+		lastErr = err
+		log.Printf("[AI] Damaged reply %d/%d: %v", reply, maxRetries, err)
 	}
+	return nil, fmt.Errorf("all %d replies were damaged, the last one: %w", maxRetries, lastErr)
+}
 
-	var inputFile report.ComplianceInput
-	if err := json.Unmarshal([]byte(content), &inputFile); err != nil {
+// readBatchReply decodes one batch reply and checks it against the asked
+// service names. Every asked service needs an entry, and every entry needs all
+// frameworks as true or false in both clouds and at least one of them true.
+// Entries nobody asked for are dropped. Each entry is returned under the name
+// that was asked for. The error lists everything that is wrong, by service.
+func readBatchReply(content string, asked []string) ([]report.ServiceEntry, error) {
+	// The clouds stay raw here because decoding them into
+	// report.ComplianceFrameworks would read a missing key as false.
+	var reply struct {
+		Entries []struct {
+			ServiceName     string          `json:"serviceName"`
+			Azure           json.RawMessage `json:"azure"`
+			AzureGovernment json.RawMessage `json:"azureGovernment"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal([]byte(content), &reply); err != nil {
 		return nil, fmt.Errorf("failed to parse compliance entries: %w", err)
 	}
 
-	return inputFile.Entries, nil
+	replied := make([]string, len(reply.Entries))
+	for i, e := range reply.Entries {
+		replied[i] = e.ServiceName
+	}
+	names, missing := matchReplyNames(asked, replied)
+
+	var problems []string
+	for _, name := range missing {
+		problems = append(problems, fmt.Sprintf("'%s' has no entry", name))
+	}
+	entries := make([]report.ServiceEntry, 0, len(reply.Entries))
+	for i, e := range reply.Entries {
+		if names[i] == "" {
+			log.Printf("[AI] WARNING: Dropped '%s' from a reply: it is not one of the services asked for.", e.ServiceName)
+			continue
+		}
+		azure, azureProblem := readFrameworks(e.Azure)
+		gov, govProblem := readFrameworks(e.AzureGovernment)
+		if azureProblem != "" {
+			problems = append(problems, fmt.Sprintf("'%s' has %s in azure", names[i], azureProblem))
+		}
+		if govProblem != "" {
+			problems = append(problems, fmt.Sprintf("'%s' has %s in azureGovernment", names[i], govProblem))
+		}
+		if azureProblem == "" && govProblem == "" && azure == (report.ComplianceFrameworks{}) && gov == azure {
+			problems = append(problems, fmt.Sprintf("'%s' has no framework in either cloud", names[i]))
+		}
+		entries = append(entries, report.ServiceEntry{ServiceName: names[i], Azure: azure, AzureGovernment: gov})
+	}
+	if len(problems) > 0 {
+		return nil, fmt.Errorf("incomplete compliance entries: %s", strings.Join(problems, "; "))
+	}
+	return entries, nil
+}
+
+// readFrameworks reads one cloud object of a reply. The problem is empty when
+// the object holds true or false under the JSON key of every field of
+// report.ComplianceFrameworks; other keys are ignored.
+func readFrameworks(raw json.RawMessage) (fw report.ComplianceFrameworks, problem string) {
+	var cells map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &cells); err != nil || cells == nil {
+		return fw, "no frameworks object"
+	}
+	var bad []string
+	v := reflect.ValueOf(&fw).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		key := v.Type().Field(i).Tag.Get("json")
+		switch string(cells[key]) {
+		case "true":
+			v.Field(i).SetBool(true)
+		case "false":
+		default:
+			bad = append(bad, key)
+		}
+	}
+	if len(bad) > 0 {
+		return fw, "no true or false for " + strings.Join(bad, ", ")
+	}
+	return fw, ""
+}
+
+// matchReplyNames finds the asked service each replied name stands for. names
+// holds one asked name per replied name, "" when nobody asked for it; missing
+// lists the asked services no replied name stands for.
+//
+// Asked names that publish as one row (see rowKey) count as one service. A
+// name that matches no row exactly may still match one when spaces and hyphens
+// are left out, or when the asked name's trailing "(...)" is. Those looser
+// readings need exactly one asked service to fit, and never add to a service
+// that a closer reading already answered: the entry may belong to another one.
+func matchReplyNames(asked, replied []string) (names, missing []string) {
+	var rows []string
+	seen := make(map[string]bool)
+	for _, name := range asked {
+		if key := rowKey(name); !seen[key] {
+			seen[key] = true
+			rows = append(rows, name)
+		}
+	}
+
+	names = make([]string, len(replied))
+	answered := make(map[string]bool)
+	for _, reading := range []struct{ asked, replied func(string) string }{
+		{rowKey, rowKey},
+		{compactKey, compactKey},
+		{func(name string) string { return compactKey(trimParenthesis(name)) }, compactKey},
+	} {
+		fits := make(map[string][]string)
+		for _, row := range rows {
+			key := reading.asked(row)
+			fits[key] = append(fits[key], row)
+		}
+		var found []string
+		for i, name := range replied {
+			if names[i] != "" {
+				continue
+			}
+			if fit := fits[reading.replied(name)]; len(fit) == 1 && !answered[fit[0]] {
+				names[i] = fit[0]
+				found = append(found, fit[0])
+			}
+		}
+		for _, row := range found {
+			answered[row] = true
+		}
+	}
+
+	for _, row := range rows {
+		if !answered[row] {
+			missing = append(missing, row)
+		}
+	}
+	return names, missing
+}
+
+// rowKey is equal for names the sync publishes as one row: it normalizes the
+// name as the sync does, then folds case, spaces and hyphens as report.Build
+// does when it merges duplicates.
+func rowKey(name string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(normalizer.Normalize(name)), func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.Is(unicode.Pd, r)
+	}), " ")
+}
+
+// compactKey is rowKey without its spaces, so "Multi-Factor" and "Multifactor"
+// are equal.
+func compactKey(name string) string {
+	return strings.ReplaceAll(rowKey(name), " ", "")
+}
+
+// trimParenthesis removes a trailing "(...)", with any pair nested in it.
+func trimParenthesis(name string) string {
+	name = strings.TrimSpace(name)
+	if !strings.HasSuffix(name, ")") {
+		return name
+	}
+	depth := 0
+	for i := len(name) - 1; i > 0; i-- {
+		switch name[i] {
+		case ')':
+			depth++
+		case '(':
+			depth--
+		}
+		if depth == 0 {
+			return strings.TrimSpace(name[:i])
+		}
+	}
+	return name
 }
 
 func callAzureOpenAI(endpoint, apiKey, deployment string, messages []chatMessage, respFmt *responseFormat) (string, error) {
