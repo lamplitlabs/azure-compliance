@@ -618,11 +618,17 @@ function ComplianceCell({
 }) {
   return (
     <TableCell className={`text-center ${className || ""}`}>
-      {value ? (
-        <Check className="mx-auto h-4 w-4 text-green-500" />
-      ) : (
-        <Minus className="mx-auto h-3 w-3 text-muted-foreground/30" />
-      )}
+      {/* The icons are hidden from screen readers, so the cell says it in
+          words, as the CSV does. "relative" keeps that text inside the
+          table's sideways scroll. */}
+      <div className="relative">
+        {value ? (
+          <Check className="mx-auto h-4 w-4 text-green-500" />
+        ) : (
+          <Minus className="mx-auto h-3 w-3 text-muted-foreground/30" />
+        )}
+        <span className="sr-only">{value ? "Yes" : "No"}</span>
+      </div>
     </TableCell>
   );
 }
