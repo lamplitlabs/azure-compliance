@@ -937,3 +937,36 @@ Added in RSI sitting 14 (2026-12-19) at 654b255.
   ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
   name='behaviour-search-lists-services-for-a-framework'"`); run its inner
   `sh -c` part from the tree root to see each miss on stderr.
+
+## behaviour-sync-survives-damaged-model-replies
+
+- Added: 2027-01-02, RSI sitting 25, at d482cea (job-20270102T064343Z-fa3330).
+- Measures: what the weekly sync does when the model's reply is damaged. The
+  scorer runs the real `run` of `cmd/sync` with the real `parser.ParsePDF`
+  against a local stand-in for the model, starting from the published services.
+  In 18 scenes the reply is damaged: services left out, renamed, invented or
+  blank, and cloud objects or frameworks missing. The sync must publish exactly
+  what the document says, or refuse and leave the data, the state and the Gist
+  alone. In 9 guard scenes the reply is correct (a new, renamed or withdrawn
+  service, withdrawn ticks, another order, other capitals, no leading "Azure"),
+  and the sync must publish it. Each failed guard counts three.
+- Direction: lower is better, scale 6. 100 means the check could not run.
+- Baseline: 0.2609, raw 17. All 9 guards pass. The only damage refused is half
+  the services left out, because the mass-clear guard allows smaller losses.
+- Why: 11 of the fixtures before this one score the site's search, and the
+  ones on the data read the file after a sync has written it. None asked
+  whether a sync can write a wrong file. A dropped service or a missing tick
+  tells a reader that a service is not covered when the document says it is.
+- A prototype in `internal/parser` that checks each batch reply and asks again
+  scored 1.0000 (raw 0). It broke four cases of `TestGetComplianceEntries`,
+  which pin the lenient reading ("missing government block means all false").
+- Not covered: a wrong true or false under the right key, a service missing
+  from the first step's list of names, a service the document really lists with
+  no framework, and a reply that drops "(formerly ...)" from a name.
+- The scorer adds its test through `go test -overlay`, so the tree is not
+  touched. It uses `run`, the `steps` fields `download`, `parse` and
+  `updateGist`, and `retryBaseDelay`; renaming one of them scores 100.
+- The scorer is stored in the Hive store (`sqlite3 -readonly
+  ~/.hive/hive.sqlite "select scorer_cmd from evolution_fixtures where
+  name='behaviour-sync-survives-damaged-model-replies'"`); run its inner
+  `sh -c` part from the tree root to see each miss on stderr.
