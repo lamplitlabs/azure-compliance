@@ -40,6 +40,8 @@ go run ./cmd/sync
 | `OUTPUT_DIR` | No | Directory for `azure-compliance.json` (default: `data`) |
 | `SYNC_ALLOW_MASS_CLEAR` | No | `1` publishes a result the safety check refuses |
 
+A sync checks every reply from the model. If a service, a cloud or a framework is missing, or a service has no framework in either cloud, it asks again, up to three replies for each batch of services. If the last reply is still incomplete, the sync stops, names the service and writes nothing; `SYNC_ALLOW_MASS_CLEAR` does not override this.
+
 Before writing anything, a sync compares its result with the published JSON. It stops if more than 10% of either cloud's checkmarks were cleared, or if the number of services fell by more than 10%, because that usually means the document was read wrongly. Set `SYNC_ALLOW_MASS_CLEAR=1` only after checking the change against the Service Trust Portal document.
 
 **A successful sync also updates the public Gist**, even when `OUTPUT_DIR` points elsewhere. If the token cannot edit the Gist, the sync logs a warning and still writes the JSON file.
