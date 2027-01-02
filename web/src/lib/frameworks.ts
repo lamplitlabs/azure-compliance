@@ -143,6 +143,7 @@ export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   // Resource-type names from the Azure portal and ARM: what a person sees on
   // the resource they deploy (or on their bill), mapped to the published name.
   "function app": "Functions",
+  "functions app": "Functions",
   "storage account": "Storage",
   "log analytics workspace": "Monitor",
   "application insights": "Monitor",
