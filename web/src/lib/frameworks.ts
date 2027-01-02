@@ -144,8 +144,10 @@ export const SEARCH_ALIASES: Readonly<Record<string, string>> = {
   // the resource they deploy (or on their bill), mapped to the published name.
   "function app": "Functions",
   "storage account": "Storage",
+  "log analytics": "Monitor",
   "log analytics workspace": "Monitor",
   "application insights": "Monitor",
+  "app insights": "Monitor",
   "private endpoint": "Private Link",
   "dns zone": "DNS",
   "automation account": "Automation",
